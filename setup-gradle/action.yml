@@ -19,39 +19,45 @@ inputs:
     default: 'enhanced'
 
   cache-disabled:
-    description: When 'true', all caching is disabled. No entries will be written to or read from the cache.
+    description: |
+      When 'true', this action will not restore or save the Gradle User Home cache.
+      This does not disable Gradle's own build cache or configuration cache.
     required: false
     default: false
 
   cache-read-only:
     description: |
-      When 'true', existing entries will be read from the cache but no entries will be written.
+      When 'true', this action can restore Gradle User Home entries but will not save them.
       By default this value is 'false' for workflows on the GitHub default branch and 'true' for workflows on other branches.
     required: false
     default: ${{ github.event.repository != null && github.ref_name != github.event.repository.default_branch }}
 
   cache-write-only:
     description: |
-      When 'true', entries will not be restored from the cache but will be saved at the end of the Job.
-      Setting this to 'true' implies cache-read-only will be 'false'.
+      When 'true', the enhanced provider skips restoring Gradle User Home entries but can save them at the end of the job.
+      With the enhanced provider, this overrides cache-read-only. The basic provider does not support write-only mode.
     required: false
     default: false
 
   cache-overwrite-existing:
-    description: When 'true', a pre-existing Gradle User Home will not prevent the cache from being restored.
+    description: |
+      When 'true', the enhanced provider can restore cached entries into a pre-existing Gradle User Home.
+      This option has no effect with the basic provider.
     required: false
     default: false
 
   cache-encryption-key:
     description: |
-      A base64 encoded AES key used to encrypt the configuration-cache data. The key is exported as 'GRADLE_ENCRYPTION_KEY' for later steps.
+      A base64 encoded AES key used when the action saves or restores Gradle configuration-cache data.
+      The key is exported as 'GRADLE_ENCRYPTION_KEY' for later steps. This input does not enable Gradle's configuration cache.
       A suitable key can be generated with `openssl rand -base64 16`.
       Configuration-cache data will not be saved/restored without an encryption key being provided.
     required: false
 
   cache-cleanup:
     description: |
-      Specifies if the action should attempt to remove any stale/unused entries from the Gradle User Home prior to saving to the GitHub Actions cache.
+      Controls whether the enhanced provider removes unused files from Gradle User Home before saving it.
+      This does not clear Gradle's own build cache or change its retention settings.
       By default ('on-success'), cleanup is performed when all Gradle builds succeed for the Job. 
       This behaviour can be disabled ('never'), or configured to always run irrespective of the build outcome ('always').
       Valid values are 'never', 'on-success' and 'always'.
