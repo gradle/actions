@@ -38,13 +38,13 @@ jobs:
       uses: ./setup-gradle
     - name: List detected toolchains
       shell: bash
-      working-directory: .github/workflow-samples/groovy-dsl
+      working-directory: workflow-samples/groovy-dsl
       run: | 
         ./gradlew --info javaToolchains > output.txt
         cat output.txt
     - name: Verify detected toolchains
       shell: bash
-      working-directory: .github/workflow-samples/groovy-dsl
+      working-directory: workflow-samples/groovy-dsl
       run: | 
         grep -q 'Eclipse Temurin JDK 11' output.txt || (echo "::error::Did not detect preinstalled JDK 11" && exit 1)
         grep -q 'Eclipse Temurin JDK 17' output.txt || (echo "::error::Did not detect preinstalled JDK 17" && exit 1)
@@ -81,19 +81,19 @@ jobs:
       uses: ./setup-gradle
     - name: List detected toolchains
       shell: bash
-      working-directory: .github/workflow-samples/groovy-dsl
+      working-directory: workflow-samples/groovy-dsl
       run: | 
         ./gradlew --info javaToolchains > output.txt
         cat output.txt
     - name: Verify setup JDKs are detected
       shell: bash
-      working-directory: .github/workflow-samples/groovy-dsl
+      working-directory: workflow-samples/groovy-dsl
       run: | 
         grep -q 'Eclipse Temurin JDK 16' output.txt || (echo "::error::Did not detect setup-java installed JDK 16" && exit 1)
         grep -q 'Eclipse Temurin JDK 20' output.txt || (echo "::error::Did not detect setup-java installed JDK 20" && exit 1)
     - name: Verify pre-installed toolchains are detected
       shell: bash
-      working-directory: .github/workflow-samples/groovy-dsl
+      working-directory: workflow-samples/groovy-dsl
       run: | 
         grep -q 'Eclipse Temurin JDK 11' output.txt || (echo "::error::Did not detect preinstalled JDK 11" && exit 1)
         grep -q 'Eclipse Temurin JDK 17' output.txt || (echo "::error::Did not detect preinstalled JDK 17" && exit 1)

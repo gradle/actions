@@ -39,7 +39,7 @@ jobs:
       with:
         cache-read-only: false # For testing, allow writing cache entries on non-default branches
     - name: Build gradle-plugin project
-      working-directory: .github/workflow-samples/gradle-plugin
+      working-directory: workflow-samples/gradle-plugin
       run: ./gradlew build
 
   sample-gradle-plugin-verify-build:
@@ -61,5 +61,5 @@ jobs:
       with:
         cache-read-only: true
     - name: Build gradle-plugin project
-      working-directory: .github/workflow-samples/gradle-plugin
+      working-directory: workflow-samples/gradle-plugin
       run: ./gradlew build --offline

@@ -62,7 +62,7 @@ jobs:
         cache-read-only: false
         gradle-version: '7.6.4'
     - name: Build with the end-of-life version
-      working-directory: .github/workflow-samples/no-wrapper
+      working-directory: workflow-samples/no-wrapper
       run: gradle help "-DgradleVersionCheck=7.6.4"
 
     - name: Setup Gradle with the oldest release of the previous major
@@ -70,7 +70,7 @@ jobs:
       with:
         gradle-version: ${{ steps.versions.outputs.prev-oldest }}
     - name: Build with the oldest release of the previous major
-      working-directory: .github/workflow-samples/no-wrapper
+      working-directory: workflow-samples/no-wrapper
       run: gradle help "-DgradleVersionCheck=${{ steps.versions.outputs.prev-oldest }}"
 
     - name: Setup Gradle with the newest release of the previous major
@@ -78,7 +78,7 @@ jobs:
       with:
         gradle-version: ${{ steps.versions.outputs.prev-newest }}
     - name: Build with the newest release of the previous major
-      working-directory: .github/workflow-samples/no-wrapper
+      working-directory: workflow-samples/no-wrapper
       run: gradle help "-DgradleVersionCheck=${{ steps.versions.outputs.prev-newest }}"
 
   verify-report:

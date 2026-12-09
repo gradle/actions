@@ -80,7 +80,7 @@ jobs:
         gradle-version: ${{ matrix.gradle }}
     - name: Run Gradle build
       id: gradle
-      working-directory: .github/workflow-samples/no-ge
+      working-directory: workflow-samples/no-ge
       run: gradle help
     - name: Check Build Scan url
       if: ${{ !steps.gradle.outputs.build-scan-url }}
@@ -149,7 +149,7 @@ jobs:
           develocity-token-expiry: 1
       - name: Run Gradle build
         id: gradle
-        working-directory: .github/workflow-samples/no-ge
+        working-directory: workflow-samples/no-ge
         run: gradle help
       - name: Check short lived token (DEVELOCITY_ACCESS_KEY)
         run: "[ ${#DEVELOCITY_ACCESS_KEY} -gt 500 ] || (echo 'DEVELOCITY_ACCESS_KEY does not look like a short lived token'; exit 1)"
@@ -220,7 +220,7 @@ jobs:
           develocity-access-key: ${{ steps.develocity-oidc.outputs.access-key }}
       - name: Run Gradle build
         id: gradle
-        working-directory: .github/workflow-samples/no-ge
+        working-directory: workflow-samples/no-ge
         run: gradle help
       - name: Check access key is not blank (DEVELOCITY_ACCESS_KEY)
         run: "[ \"${DEVELOCITY_ACCESS_KEY}\" != \"\" ] || (echo 'using DEVELOCITY_ACCESS_KEY!'; exit 1)"
@@ -268,7 +268,7 @@ jobs:
           develocity-plugin-version: ${{ matrix.plugin-version }}
       - name: Run Gradle build
         id: gradle
-        working-directory: .github/workflow-samples/no-ge
+        working-directory: workflow-samples/no-ge
         run: gradle help
       - name: Check Build Scan url
         if: ${{ !steps.gradle.outputs.build-scan-url }}
@@ -343,13 +343,13 @@ jobs:
           [ -z "$failed" ]
       - name: Run Gradle build
         id: gradle
-        working-directory: .github/workflow-samples/no-ge
+        working-directory: workflow-samples/no-ge
         shell: bash # Runs with pipefail, so a failing build fails the step despite tee
         env:
           DEVELOCITY_INJECTION_DEBUG: true # Logs the build cache configuration at lifecycle level
         run: gradle help | tee build.log
       - name: Check build cache configuration
-        working-directory: .github/workflow-samples/no-ge
+        working-directory: workflow-samples/no-ge
         shell: bash
         run: |
           grep -F "Configuring the remote build cache: https://build-cache.invalid, path: test-cache, enabled: true, push: true, allowInsecureProtocol: false, allowUntrustedServer: true" build.log

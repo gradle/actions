@@ -43,7 +43,7 @@ jobs:
     # holding locks on the Gradle User Home when the post-action save runs. Without this, `tar`
     # cannot read the Gradle '*.lock' files on Windows and the cache entry is never saved.
     - name: Build kotlin-dsl project
-      working-directory: .github/workflow-samples/kotlin-dsl
+      working-directory: workflow-samples/kotlin-dsl
       run: ./gradlew build --no-daemon
 
   basic-cache-verify-build:
@@ -66,5 +66,5 @@ jobs:
         cache-provider: basic
         cache-read-only: true
     - name: Build kotlin-dsl project
-      working-directory: .github/workflow-samples/kotlin-dsl
+      working-directory: workflow-samples/kotlin-dsl
       run: ./gradlew build --offline

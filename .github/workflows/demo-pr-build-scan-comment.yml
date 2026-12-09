@@ -32,7 +32,7 @@ jobs:
         add-job-summary-as-pr-comment: always
     - name: Run build with Gradle wrapper
       id: gradle
-      working-directory: .github/workflow-samples/kotlin-dsl
+      working-directory: workflow-samples/kotlin-dsl
       run: ./gradlew build --scan
 
   successful-build-with-comment-on-failure:
@@ -52,7 +52,7 @@ jobs:
         add-job-summary-as-pr-comment: on-failure
     - name: Run build with Gradle wrapper
       id: gradle
-      working-directory: .github/workflow-samples/kotlin-dsl
+      working-directory: workflow-samples/kotlin-dsl
       run: ./gradlew build --scan
 
   failing-build-with-comment-on-failure:
@@ -72,6 +72,6 @@ jobs:
         add-job-summary-as-pr-comment: on-failure
     - name: Run build with Gradle wrapper
       id: gradle
-      working-directory: .github/workflow-samples/kotlin-dsl
+      working-directory: workflow-samples/kotlin-dsl
       run: ./gradlew no-a-real-task --scan
       continue-on-error: true
