@@ -150,7 +150,7 @@ inputs:
     required: false
 
   develocity-access-key:
-    description: Develocity access key. Should be set to a secret containing the Develocity Access key.
+    description: Develocity access key. Should be set to a secret containing the Develocity Access key. If omitted and `develocity-url` is set, the action authenticates with a GitHub Actions OIDC token when the workflow grants `id-token: write`.
     required: false
 
   develocity-token-expiry:
@@ -162,7 +162,7 @@ inputs:
     required: false
 
   develocity-url:
-    description: The URL for the Develocity server.
+    description: The URL for the Develocity server. When no Develocity access key is configured, this exact value is also the audience of the GitHub Actions OIDC token used to authenticate to Develocity.
     required: false
 
   develocity-allow-untrusted-server:
