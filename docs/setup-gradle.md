@@ -19,7 +19,7 @@ However, the `setup-gradle` action offers a several advantages over this approac
 
 - Easily [configure your workflow to use a specific version of Gradle](#build-with-a-specific-gradle-version) using the `gradle-version` parameter. Gradle distributions are automatically downloaded and cached.
 - [Gradle Wrapper files are automatically validated](#gradle-wrapper-validation) against known checksums
-- More sophisticated and more efficient caching of Gradle User Home between invocations, compared to `setup-java` and most custom configurations using `actions/cache`. [More details below](#caching-build-state-between-jobs).
+- More sophisticated and more efficient saving and restoring of Gradle build state between jobs, compared to `setup-java` and most custom configurations using `actions/cache`. [More details below](#caching-build-state-between-jobs).
 - Detailed reporting of cache usage and cache configuration options allow you to [optimize the use of the GitHub actions cache](#optimizing-cache-effectiveness).
 - [Generate and Submit a GitHub Dependency Graph](#github-dependency-graph-support) for your project, enabling Dependabot security alerts.
 - [Automatic capture of Build Scan® links](#build-reporting) from the build, making them easier to locate in workflow runs.
@@ -116,24 +116,30 @@ jobs:
 
 ## Caching build state between Jobs
 
-The `setup-gradle` action will use the GitHub Actions cache to save and restore reusable state that may speed up subsequent build invocations. This includes most content that is downloaded from the internet as part of a build, as well as expensive to create content like compiled build scripts, transformed Jar files, etc.
+The `setup-gradle` action uses the GitHub Actions Cache to save Gradle build state at the end of each job, and restore it at the start of later jobs, so that builds don't repeat expensive work.
+Gradle build state includes the files that Gradle downloads or generates as it runs: most content downloaded from the internet as part of a build, as well as content that is expensive to create, like compiled build scripts and transformed Jar files.
+It does not include your project's source files.
 
-The cached state includes:
-- Any distributions downloaded to satisfy a `gradle-version` parameter.
+Gradle build state includes:
+- Any Gradle distributions downloaded to satisfy a `gradle-version` parameter.
 - A subset of the Gradle User Home directory, including downloaded dependencies, wrapper distributions, and the local build cache.
 
-The state will be restored from the cache during the first `setup-gradle` step for any workflow job, and cache entries will be written back to the cache at the end of the job after all Gradle executions have been completed.
+Previous Gradle build state is restored during the first `setup-gradle` step of a job, and the job's state is saved at the end of the job, after all Gradle executions have completed.
+The state is stored in the GitHub Actions cache.
+
+The options described below control the save and restore of Gradle build state.
+They do not change how Gradle's own [build cache](https://docs.gradle.org/current/userguide/build_cache.html) or [configuration cache](https://docs.gradle.org/current/userguide/configuration_cache.html) are configured for your build.
 
 ### Selecting a cache provider
 
-The `setup-gradle` action offers two caching providers, offered under different license terms and with different features.
+The `setup-gradle` action offers two cache providers, under different license terms and with different features, and an option to leave saving and restoring to another mechanism.
 See [DISTRIBUTION.md](../DISTRIBUTION.md) for more details.
 
 You choose which provider to use via the `cache-provider` input:
 
 - **`enhanced`** (default): Uses the full-featured commercial `gradle-actions-caching` library. Provides advanced features like fine-grained cache entries, intelligent cache cleanup, and deduplication. See [Enhanced Caching](#enhanced-caching) for details.
 - **`basic`**: A fully open-source (MIT) caching implementation built on the standard GitHub Actions cache (`@actions/cache`). Uses the same caching strategy as `actions/setup-java` with `cache: gradle`. See [Basic Caching](#basic-caching) for details.
-- **`external`**: Disables Gradle User Home caching by this action, for use when another mechanism already saves and restores Gradle User Home. See [Using an external cache provider](#using-an-external-cache-provider) for details.
+- **`external`**: This action does not save or restore any Gradle build state, for use when another mechanism already saves and restores Gradle User Home. See [Using an external cache provider](#using-an-external-cache-provider) for details.
 
 ```yaml
     # Use the open-source basic cache provider
@@ -149,20 +155,20 @@ The following options apply to both the `enhanced` and `basic` cache providers.
 
 #### Disabling caching
 
-Caching is enabled by default. You can disable caching for the action as follows:
+Saving and restoring of Gradle build state in the GitHub Actions Cache is enabled by default. To stop this action from restoring or saving any Gradle build state:
 ```yaml
 cache-disabled: true
 ```
 
 #### Using the cache read-only
 
-By default, The `setup-gradle` action will only write to the cache from Jobs on the default (`main`/`master`) branch.
-Jobs on other branches will read entries from the cache but will not write updated entries.
+By default, the `setup-gradle` action only saves Gradle build state from Jobs on the default (`main`/`master`) branch.
+Jobs on other branches restore previous Gradle build state when the job starts, but do not save state at the end.
 
 This setup is designed around [GitHub imposed restrictions on cache access](https://docs.github.com/en/actions/using-workflows/caching-dependencies-to-speed-up-workflows#restrictions-for-accessing-a-cache) and should work well in most scenarios.
 See [Optimizing cache effectiveness](#optimizing-cache-effectiveness) for a more detailed explanation.
 
-In some circumstances, it makes sense to change this default and configure a workflow Job to read existing cache entries but not to write changes back.
+In some circumstances, it makes sense to change this default and configure a workflow Job to restore previous Gradle build state but not save state at the end.
 
 You can configure read-only caching for `setup-gradle` as follows:
 
@@ -173,8 +179,8 @@ cache-read-only: true
 You can also configure read-only caching only for certain branches:
 
 ```yaml
-# Only write to the cache for builds on the 'main' and 'release' branches. (Default is 'main' only.)
-# Builds on other branches will only read existing entries from the cache.
+# Only save Gradle build state for builds on the 'main' and 'release' branches. (Default is 'main' only.)
+# Builds on other branches will only restore previous state.
 cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/release' }}
 ```
 
@@ -192,7 +198,7 @@ Using either of these mechanisms may interfere with the caching provided by this
 
 If Gradle User Home is already saved and restored by another mechanism — for example the [Develocity Artifact Cache](https://github.com/gradle/actions-caching) — set `cache-provider: external` rather than `cache-disabled: true`.
 
-Both settings stop `setup-gradle` from restoring or saving Gradle User Home, but `cache-provider: external` reflects the actual reason: caching is still happening, just not through this action. It also updates the Job Summary to say that caching was handled externally, rather than implying that caching was turned off.
+Both settings stop `setup-gradle` from restoring or saving Gradle build state, but `cache-provider: external` reflects the actual reason: caching is still happening, just not through this action. It also updates the Job Summary to say that caching was handled externally, rather than implying that caching was turned off.
 
 ```yaml
 cache-provider: external
@@ -282,7 +288,7 @@ For example, this means that all jobs executing a particular version of the Grad
 By default, the action will stop all running Gradle daemons in the post-action step, before saving the Gradle User Home state.
 This allows for any Gradle User Home cleanup to occur, and avoid file-locking issues on Windows.
 
-If caching is disabled or the cache is in read-only mode, the daemon will not be stopped and will continue running after the job is completed.
+If this action is not saving Gradle build state (caching is disabled or read-only), the daemon will not be stopped and will continue running after the job is completed.
 
 ### Enhanced Caching configuration options
 
@@ -290,21 +296,23 @@ The following configuration options only apply when using the `enhanced` cache p
 
 #### Using the cache write-only
 
-In certain circumstances it may be desirable to start with a clean Gradle User Home state, but to save the state at the end of a workflow Job:
+In certain circumstances it may be desirable not to restore previous Gradle build state when the job starts, but still save state at the end of the job:
 
 ```yaml
 cache-write-only: true
 ```
 
+Setting `cache-write-only: true` overrides `cache-read-only`.
+
 #### Overwriting an existing Gradle User Home
 
-When the action detects that the Gradle User Home caches directory already exists (`$GRADLE_USER_HOME/caches`), then by default it will not overwrite the existing content of this directory.
+When the action detects that the Gradle User Home caches directory already exists (`$GRADLE_USER_HOME/caches`), by default it does not restore or save Gradle build state, so the existing content of this directory is left untouched.
 This can occur when a prior action initializes this directory, or when using a self-hosted runner that retains this directory between uses.
 
 In this case, the Job Summary will display a message like:
-> Caching for Gradle actions was disabled due to pre-existing Gradle User Home
+> ⚠️ Caching was skipped — a pre-existing Gradle User Home was found, so the cache was not restored or saved.
 
-If you want to override the default and have the caches of the `setup-gradle` action overwrite existing content in the Gradle User Home, you can set the `cache-overwrite-existing` parameter to `true`:
+If you want to restore previous Gradle build state into the existing Gradle User Home anyway, overwriting existing content, and save state at the end of the job, set the `cache-overwrite-existing` parameter to `true`:
 
 ```yaml
 cache-overwrite-existing: true
@@ -317,25 +325,27 @@ or upgrade a dependency version the old files are not automatically and immediat
 While this can make sense in a local environment, in a GitHub Actions environment
 it can lead to ever-larger Gradle User Home cache entries being saved and restored.
 
-To avoid this situation, the `setup-gradle` and `dependency-submission` actions will perform "cache-cleanup",
-purging any unused files from the Gradle User Home before saving it to the GitHub Actions cache.
-Cache cleanup will attempt to remove any files that are initially restored to the Gradle User Home directory
-but that are not used by Gradle during the GitHub Actions Workflow.
+To avoid this situation, the `setup-gradle` and `dependency-submission` actions perform "cache cleanup",
+removing unused files from Gradle User Home before saving Gradle build state at the end of the job.
+Cache cleanup removes files that were restored to Gradle User Home when the job started
+but that were not used by Gradle during the job.
 
 If a Gradle build fails when running the Job, then it is possible that some required files and dependencies
 will not be touched during the Job. To prevent these files from being purged, the default behavior is for
 cache cleanup to run only when all Gradle builds in the Job are successful.
 
-Gradle Home cache cleanup is enabled by default, and can be controlled by the `cache-cleanup` parameter as follows:
+Cache cleanup is enabled by default, and can be controlled by the `cache-cleanup` parameter as follows:
 - `cache-cleanup: always`: Always run cache cleanup, even when a Gradle build fails in the Job.
 - `cache-cleanup: on-success` (default): Run cache cleanup when the Job contains no failing Gradle builds.
 - `cache-cleanup: never`: Disable cache cleanup for the Job.
 
-Cache cleanup will never run when the cache is configured as read-only or disabled.
+Cache cleanup never runs when this action is not saving Gradle build state: when caching is disabled or read-only.
 
 #### Cache encryption key
 
-The `cache-encryption-key` parameter allows you to provide a base64-encoded AES key to encrypt configuration-cache data stored in the GitHub Actions cache. This is useful when your configuration-cache entries contain sensitive information.
+Configuration-cache data is part of your project's Gradle build state, and can contain sensitive information.
+This action only saves and restores configuration-cache data when you provide a base64-encoded AES key with the `cache-encryption-key` parameter.
+This parameter does not enable Gradle's configuration cache: that is configured by your build.
 
 ```yaml
 cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
@@ -346,23 +356,23 @@ A suitable key can be generated with:
 openssl rand -base64 16
 ```
 
-The key is exported as the `GRADLE_ENCRYPTION_KEY` environment variable for use by subsequent steps.
+The key is exported as the `GRADLE_ENCRYPTION_KEY` environment variable for subsequent steps, so that Gradle uses it to encrypt the configuration cache.
 
 #### Include/exclude content from Gradle User Home
 
-As well as any wrapper distributions, the action will attempt to save and restore the `caches` and `notifications` directories from Gradle User Home.
+As well as any wrapper distributions, this action saves and restores the `caches` and `notifications` directories of Gradle User Home.
 
 Each build is different, and some builds produce more Gradle User Home content than others.
-[Cache debugging ](#cache-debugging-and-analysis) can provide insight into which cache entries are the largest,
-and the contents to be cached can be fine-tuned by including and excluding certain paths within the Gradle User Home.
+[Cache debugging](#cache-debugging-and-analysis) can provide insight into which cache entries are the largest,
+and you can fine-tune which Gradle build state is saved and restored by including and excluding paths within Gradle User Home.
 
 ```yaml
-# Cache downloaded JDKs in addition to the default directories.
+# Save and restore downloaded JDKs in addition to the default directories.
 gradle-home-cache-includes: |
     caches
     notifications
     jdks
-# Exclude the local build-cache and keyrings from the directories cached.
+# Do not save or restore the local build cache or keyrings.
 gradle-home-cache-excludes: |
     caches/build-cache-1
     caches/keyrings
@@ -373,14 +383,14 @@ File pattern support is documented at https://docs.github.com/en/actions/learn-g
 
 #### Strict cache matching
 
-By default, the Enhanced Caching provider will attempt to restore the Gradle User Home from cache entries written by other Jobs in the same workflow (using restore keys). Setting `gradle-home-cache-strict-match` to `true` disables this behavior, so that cache entries are only restored from the same Job.
+By default, the Enhanced Caching provider may restore Gradle User Home state saved by other Jobs (using restore keys). Setting `gradle-home-cache-strict-match` to `true` disables this behavior, so that only state saved by the same Job is restored.
 
 ```yaml
 gradle-home-cache-strict-match: true
 ```
 
 > [!NOTE]
-> This is an experimental feature that may be useful if you find that cache entries from other Jobs are causing issues.
+> This is an experimental feature that may be useful if you find that Gradle build state from other Jobs is causing issues.
 
 ### Optimizing cache effectiveness
 
@@ -389,7 +399,7 @@ Eviction of shared cache entries can reduce cache effectiveness, slowing down yo
 
 There are a several actions you can take if your cache use is less effective due to entry eviction.
 
-At the end of a Job, The `setup-gradle` action will write a summary of the Gradle builds executed, together with a detailed report of the cache entries that were read and written during the Job. This report can provide valuable insights that may help to determine the right way to optimize the cache usage for your workflow.
+At the end of a Job, the `setup-gradle` action will write a summary of the Gradle builds executed, together with a detailed report of the cache entries that were read and written during the Job. This report can provide valuable insights that may help to determine the right way to optimize the cache usage for your workflow.
 
 #### Select which jobs should write to the cache
 
@@ -408,8 +418,8 @@ GitHub cache entries are not shared between builds on different branches or tags
 Workflow runs can _only_ restore caches created in either the same branch or the default branch (usually `main`).
 This means that each branch will have its own Gradle User Home cache scope, and will not benefit from cache entries written for other (non-default) branches.
 
-By default, The `setup-gradle` action will only _write_ to the cache for builds run on the default (`master`/`main`) branch.
-Jobs running on other branches will only read from the cache. In most cases, this is the desired behavior.
+By default, the `setup-gradle` action only _saves_ Gradle build state for builds run on the default (`master`/`main`) branch.
+Jobs running on other branches only restore previous state. In most cases, this is the desired behavior.
 This is because Jobs running on other branches will benefit from the cached Gradle User Home from `main`,
 without writing private cache entries which could lead to evicting these shared entries.
 
@@ -470,7 +480,7 @@ Unlike the Enhanced Caching provider, Basic Caching does not use restore keys. I
 ### Limitations
 
 The basic provider does not support the following Enhanced Caching features:
-- **Cache cleanup** (`cache-cleanup`): Stale entries are not automatically removed.
+- **Cache cleanup** (`cache-cleanup`): Unused files are not removed from Gradle User Home before saving Gradle build state.
 - **Deduplication**: The entire `caches` and `wrapper` directories are stored as a single cache entry, without deduplication of individual artifacts.
 - **Include/exclude paths** (`gradle-home-cache-includes` / `gradle-home-cache-excludes`): The cached paths are fixed.
 - **Write-only mode** (`cache-write-only`): Not available with basic caching.
@@ -502,7 +512,7 @@ org.gradle.logging.stacktrace=internal
 
 ### Cache debugging and analysis
 
-A report of all cache entries restored and saved is printed to the Job Summary when saving the cache entries.
+A report of all cache entries restored and saved is printed to the Job Summary at the end of the job.
 This report can provide valuable insight into how much cache space is being used.
 
 When debug logging is enabled, more detailed logging of cache operations is included in the GitHub actions log.
