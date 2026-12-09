@@ -30,10 +30,11 @@ export async function findInvalidWrapperJars(
         // Otherwise fall back to fetching checksums from Gradle API and compare against them
         if (notYetValidatedWrappers.length > 0) {
             result.fetchedChecksums = true
-            const fetchedValidChecksums = await checksums.fetchUnknownChecksums(allowSnapshots, knownValidChecksums)
+            const fetched = await checksums.fetchUnknownChecksums(allowSnapshots, knownValidChecksums)
+            result.failedDownloads = fetched.failedDownloads
 
             for (const wrapperJar of notYetValidatedWrappers) {
-                if (!fetchedValidChecksums.checksums.has(wrapperJar.checksum)) {
+                if (!fetched.checksums.checksums.has(wrapperJar.checksum)) {
                     result.invalid.push(wrapperJar)
                 } else {
                     result.valid.push(wrapperJar)
@@ -48,6 +49,8 @@ export class ValidationResult {
     valid: WrapperJar[]
     invalid: WrapperJar[]
     fetchedChecksums = false
+    /** The number of checksum downloads that failed: when not zero, an invalid wrapper may in fact be valid */
+    failedDownloads = 0
 
     constructor(valid: WrapperJar[], invalid: WrapperJar[]) {
         this.valid = valid
@@ -64,6 +67,9 @@ export class ValidationResult {
             displayString += `✗ Found unknown Gradle Wrapper JAR files:\n${ValidationResult.toDisplayList(
                 this.invalid
             )}`
+            if (this.failedDownloads > 0) {
+                displayString += `\n  These may be valid: ${this.failedDownloads} download(s) of official checksums failed, see the warnings above.`
+            }
         }
         if (this.valid.length > 0) {
             if (displayString.length > 0) displayString += '\n'

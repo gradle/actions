@@ -6,6 +6,12 @@ jest.setTimeout(60000)
 
 const CHECKSUM_8_1 = 'ed2c26eba7cfb93cc2b7785d05e534f07b5b48b5e7fc941921cd098628abca58'
 
+async function fetchWithoutFailures(allowSnapshots: boolean, knownChecksums: checksums.WrapperChecksums): Promise<checksums.WrapperChecksums> {
+  const fetched = await checksums.fetchUnknownChecksums(allowSnapshots, knownChecksums)
+  expect(fetched.failedDownloads).toBe(0)
+  return fetched.checksums
+}
+
 function knownChecksumsWithout8_1(): checksums.WrapperChecksums {
   const knownChecksums = new checksums.WrapperChecksums()
   // iterate over all known checksums and add them to the knownChecksums object
@@ -37,7 +43,7 @@ test('has loaded hardcoded wrapper jars checksums', async () => {
 })
 
 test('fetches wrapper jar checksums that are missing from hardcoded set', async () => {
-  const unknownChecksums = await checksums.fetchUnknownChecksums(false, knownChecksumsWithout8_1())
+  const unknownChecksums = await fetchWithoutFailures(false, knownChecksumsWithout8_1())
 
   expect(unknownChecksums.checksums.size).toBeGreaterThan(0)
   expect(unknownChecksums.checksums.has(CHECKSUM_8_1)).toBe(true)
@@ -46,8 +52,8 @@ test('fetches wrapper jar checksums that are missing from hardcoded set', async 
 
 test('fetches wrapper jar checksums for snapshots', async () => {
   const knownChecksums = knownChecksumsWithout8_1()
-  const nonSnapshotChecksums = await checksums.fetchUnknownChecksums(false, knownChecksums)
-  const allValidChecksums = await checksums.fetchUnknownChecksums(true, knownChecksums)
+  const nonSnapshotChecksums = await fetchWithoutFailures(false, knownChecksums)
+  const allValidChecksums = await fetchWithoutFailures(true, knownChecksums)
 
   // Should always be many more snapshot versions
   expect(allValidChecksums.versions.size - nonSnapshotChecksums.versions.size).toBeGreaterThan(20)
@@ -70,7 +76,7 @@ describe('retry', () => {
             Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' }),
         )
 
-      const validChecksums = await checksums.fetchUnknownChecksums(false, knownChecksumsWithout8_1())
+      const validChecksums = await fetchWithoutFailures(false, knownChecksumsWithout8_1())
       expect(validChecksums.checksums.size).toBeGreaterThan(0)
       nock.isDone()
     })

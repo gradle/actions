@@ -76,6 +76,17 @@ jobs:
       - uses: gradle/actions/wrapper-validation@v6
 ```
 
+### Allow specific checksums
+
+If you trust a `gradle-wrapper.jar` that the action does not recognise, you can explicitly allow its SHA-256 checksum.
+Multiple checksums are separated by commas.
+
+```yaml
+uses: gradle/actions/wrapper-validation@v6
+with:
+  allow-checksums: <sha256-checksum-of-the-wrapper-jar>
+```
+
 ## Contributing to an external GitHub Repository
 
 Since [GitHub Actions](https://github.com/features/actions)
