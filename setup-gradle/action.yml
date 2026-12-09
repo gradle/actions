@@ -1,5 +1,5 @@
 name: 'Setup Gradle'
-description: 'Configures Gradle for GitHub actions, caching state and generating a dependency graph via Dependency Submission.'
+description: 'Configures Gradle for GitHub actions, saving and restoring Gradle build state, and generating a dependency graph via Dependency Submission.'
 
 inputs:
   gradle-version:
@@ -11,67 +11,73 @@ inputs:
   # Cache configuration
   cache-provider:
     description: |
-      Specifies the caching implementation to use.
-      'enhanced' (default) uses the full-featured commercial caching service (gradle-actions-caching).
-      'basic' uses a simple open-source caching implementation based on GitHub Actions cache.
-      'external' disables Gradle User Home caching by this action, for use when Gradle User Home is already saved and restored by another mechanism (e.g. Develocity Artifact Cache).
+      Specifies how this action saves and restores Gradle build state.
+      'enhanced' (default) uses the full-featured commercial caching library (gradle-actions-caching).
+      'basic' uses a simple open-source implementation based on the GitHub Actions cache, which saves and restores Gradle User Home state only.
+      'external' means this action does not save or restore any Gradle build state, for use when Gradle User Home is already saved and restored by another mechanism (e.g. Develocity Artifact Cache).
     required: false
     default: 'enhanced'
 
   cache-disabled:
-    description: When 'true', all caching is disabled. No entries will be written to or read from the cache.
+    description: |
+      When 'true', this action does not restore previous Gradle build state when the job starts, and does not save state at the end.
+      This does not affect Gradle's own build cache or configuration cache, which still work as configured by the build.
     required: false
     default: false
 
   cache-read-only:
     description: |
-      When 'true', existing entries will be read from the cache but no entries will be written.
+      When 'true', this action restores previous Gradle build state when the job starts, but does not save state at the end.
       By default this value is 'false' for workflows on the GitHub default branch and 'true' for workflows on other branches.
     required: false
     default: ${{ github.event.repository != null && github.ref_name != github.event.repository.default_branch }}
 
   cache-write-only:
     description: |
-      When 'true', entries will not be restored from the cache but will be saved at the end of the Job.
-      Setting this to 'true' implies cache-read-only will be 'false'.
+      When 'true', this action does not restore previous Gradle build state when the job starts, but saves state at the end.
+      Setting this to 'true' overrides cache-read-only. Not supported by the 'basic' cache provider.
     required: false
     default: false
 
   cache-overwrite-existing:
-    description: When 'true', a pre-existing Gradle User Home will not prevent the cache from being restored.
+    description: |
+      By default, if Gradle User Home already exists when the job starts, this action does not restore or save Gradle build state.
+      When 'true', previous Gradle build state is restored into the existing Gradle User Home, and state is saved at the end of the job.
+      Not supported by the 'basic' cache provider.
     required: false
     default: false
 
   cache-encryption-key:
     description: |
-      A base64 encoded AES key used to encrypt the configuration-cache data. The key is exported as 'GRADLE_ENCRYPTION_KEY' for later steps.
+      A base64 encoded AES key, required for this action to save and restore configuration-cache data as part of the project's Gradle build state.
+      The key is exported as 'GRADLE_ENCRYPTION_KEY' for later steps, so that Gradle uses it to encrypt the configuration cache.
+      This input does not enable Gradle's configuration cache: that is configured by the build.
       A suitable key can be generated with `openssl rand -base64 16`.
-      Configuration-cache data will not be saved/restored without an encryption key being provided.
     required: false
 
   cache-cleanup:
     description: |
-      Specifies if the action should attempt to remove any stale/unused entries from the Gradle User Home prior to saving to the GitHub Actions cache.
-      By default ('on-success'), cleanup is performed when all Gradle builds succeed for the Job. 
-      This behaviour can be disabled ('never'), or configured to always run irrespective of the build outcome ('always').
-      Valid values are 'never', 'on-success' and 'always'.
+      Specifies when this action removes unused files from Gradle User Home before saving Gradle build state at the end of the job.
+      By default ('on-success'), cleanup is performed when all Gradle builds in the job succeed.
+      Cleanup can be disabled ('never'), or configured to run irrespective of the build outcome ('always').
+      Valid values are 'never', 'on-success' and 'always'. Not supported by the 'basic' cache provider.
     required: false
     default: 'on-success'
 
   gradle-home-cache-cleanup:
-    description: When 'true', the action will attempt to remove any stale/unused entries from the Gradle User Home prior to saving to the GitHub Actions cache.
+    description: When 'true', this action removes unused files from Gradle User Home before saving Gradle build state at the end of the job.
     required: false
     deprecation-message: This input has been superceded by the 'cache-cleanup' input parameter.
 
   gradle-home-cache-includes:
-    description: Paths within Gradle User Home to cache.
+    description: Paths within Gradle User Home to include when saving and restoring Gradle build state. Not supported by the 'basic' cache provider.
     required: false
     default: |
         caches
         notifications
 
   gradle-home-cache-excludes:
-    description: Paths within Gradle User Home to exclude from cache.
+    description: Paths within Gradle User Home to exclude when saving and restoring Gradle build state. Not supported by the 'basic' cache provider.
     required: false
 
   # Job summary configuration
@@ -259,7 +265,7 @@ inputs:
   # These properties are experimental and not (yet) designed for production use, and may change without notice in a subsequent release of `setup-gradle`.
   # Use at your own risk!
   gradle-home-cache-strict-match:
-    description: When 'true', the action will not attempt to restore the Gradle User Home entries from other Jobs.
+    description: When 'true', this action only restores Gradle User Home state saved by the same job, and never state saved by other jobs.
     required: false
     default: false
 
