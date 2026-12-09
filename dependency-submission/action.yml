@@ -28,7 +28,7 @@ inputs:
   # Cache configuration
   cache-provider:
     description: |
-      Specifies how this action saves and restores Gradle build state.
+      Specifies how this action saves and restores Gradle build state between jobs.
       'enhanced' (default) uses the full-featured commercial caching library (gradle-actions-caching).
       'basic' uses a simple open-source implementation based on the GitHub Actions cache, which saves and restores Gradle User Home state only.
       'external' means this action does not save or restore any Gradle build state, for use when Gradle User Home is already saved and restored by another mechanism (e.g. Develocity Artifact Cache).

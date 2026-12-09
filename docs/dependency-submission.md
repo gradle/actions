@@ -75,7 +75,8 @@ See [Selecting a cache provider](setup-gradle.md#selecting-a-cache-provider) for
 
 ### Disabling caching
 
-Caching is enabled by default. You can disable caching for the action as follows:
+Saving and restoring of Gradle build state in the GitHub Actions Cache is enabled by default.
+To stop this action from restoring or saving any Gradle build state:
 ```yaml
 cache-disabled: true
 ```
@@ -117,7 +118,7 @@ In some cases, the default action configuration will not be sufficient, and addi
         # Additional arguments that should be passed to execute Gradle
         additional-arguments: --no-configuration-cache
 
-        # Enable configuration-cache reuse for this build.
+        # Allow configuration-cache data to be saved and restored with Gradle build state.
         cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
 
         # Do not attempt to submit the dependency-graph. Save it as a workflow artifact.
