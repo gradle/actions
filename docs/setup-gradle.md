@@ -877,6 +877,7 @@ It obtains that token either from a GitHub Actions OIDC token, which needs no st
 When `develocity-url` is set and no Develocity access key is configured, `setup-gradle` requests a GitHub Actions OIDC token
 whose audience is the `develocity-url` value, and exchanges it with Develocity for a short-lived access token.
 That token is then used exactly as a token obtained from an access key would be, so no Develocity secret needs to be stored in the repository.
+OIDC authentication therefore requires `develocity-url`: it is the only source of the token's audience.
 
 ```yaml
 permissions:
@@ -916,6 +917,18 @@ Using an OIDC token never fails the step:
 The OIDC token is minted with `develocity-url` as its audience, and is only ever sent to that Develocity server,
 so it cannot be replayed to a different server. Only the resulting short-lived access token is made available to later steps.
 Pull requests from forks are never granted the `id-token: write` permission, so their builds run without Develocity authentication.
+
+#### Builds that configure Develocity themselves
+
+Setting `develocity-url` does not require Develocity injection. If your build already applies the Develocity Gradle plugin
+and configures its server, set `develocity-url` to that server's URL and leave injection disabled, as in the example above.
+The action uses `develocity-url` to request and exchange the OIDC token, and your build's own Develocity configuration is unchanged.
+Injection is only enabled by `develocity-injection-enabled: true` or `build-scan-publish: true`
+(see [Develocity plugin injection](#develocity-plugin-injection)).
+
+The Develocity Gradle plugin selects the access key by the hostname of the server it publishes to,
+so `develocity-url` must name the same host as the server configured in your build.
+If the hosts differ, the action still obtains a token, but the build runs without Develocity authentication.
 
 ### Authenticating with a Develocity access key
 
