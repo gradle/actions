@@ -1,0 +1,54 @@
+# Submits the dependency graph of each sample build to the repository's real dependency graph,
+# so that it reflects the versions currently declared in 'workflow-samples'.
+# The integ-test workflows submit with GITHUB_DEPENDENCY_GRAPH_REF set to a fake ref, so they never touch the real graph.
+name: CI-submit-dependencies
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+    - 'main'
+    paths:
+    - 'workflow-samples/**'
+    - '.github/workflows/ci-submit-dependencies.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  submit-dependencies:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each matrix entry gets its own job correlator, and so its own snapshot in the dependency graph.
+        # Keep these values stable: changing one leaves the old snapshot behind in the graph.
+        # 'no-wrapper-gradle-4' and 'no-wrapper-gradle-5' are omitted: dependency-graph generation needs Gradle 5.2+,
+        # and both only declare the Develocity plugin, which 'no-wrapper' already covers.
+        sample:
+        - groovy-dsl
+        - kotlin-dsl
+        - java-toolchain
+        - gradle-plugin
+        include:
+        - sample: no-wrapper
+          gradle-version: current
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout sources
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Setup Java
+      uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+      with:
+        distribution: 'temurin'
+        java-version: 17
+    - name: Submit dependency graph
+      uses: ./dependency-submission
+      with:
+        build-root-directory: workflow-samples/${{ matrix.sample }}
+        gradle-version: ${{ matrix.gradle-version }}
