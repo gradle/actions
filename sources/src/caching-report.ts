@@ -32,7 +32,7 @@ const CLEANUP_COPY: Record<CacheCleanupStatus, string> = {
 const PROJECT_CACHE_COPY: Record<ProjectCacheStatus, string> = {
     'not-enabled': ``,
     'trial-expired': `Project state (build-logic and configuration cache) was not cached - the Develocity caching trial has expired.`,
-    'trial-not-licensed': `Project state (build-logic and configuration cache) was not cached - a develocity-access-key and develocity-server-url is required.`,
+    'trial-not-licensed': `Project state (build-logic and configuration cache) was not cached - this requires develocity-url, and either a develocity-access-key or a GitHub Actions OIDC token (granted with the 'id-token: write' permission).`,
     'no-encryption-key': `Project state (build-logic and configuration cache) was not cached - a [cache-encryption-key](${DOCS}#cache-encryption-key) is required.`,
     enabled: `Caching of project state (build-logic and configuration cache) was enabled.`
 }

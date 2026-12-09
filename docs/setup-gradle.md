@@ -869,8 +869,73 @@ using `onlyIf { false }`, setting `build-scan-publish: true` will not force a sc
 
 ## Managing Develocity access keys
 
-Develocity access keys are long-lived, creating risks if they are leaked. To mitigate this risk this, 
-the `setup-gradle` action can automatically attempt to obtain a [short-lived access token](https://docs.gradle.com/develocity/gradle-plugin/current/#short_lived_access_tokens)
+The `setup-gradle` action authenticates to Develocity with a [short-lived access token](https://docs.gradle.com/develocity/gradle-plugin/current/#short_lived_access_tokens).
+It obtains that token either from a GitHub Actions OIDC token, which needs no stored secret, or from a long-lived Develocity access key.
+
+### Authenticating with a GitHub Actions OIDC token
+
+When `develocity-url` is set and no Develocity access key is configured, `setup-gradle` requests a GitHub Actions OIDC token
+whose audience is the `develocity-url` value, and exchanges it with the Develocity server at `develocity-url` for a short-lived access token.
+That token is then used exactly as a token obtained from an access key would be, so no Develocity secret needs to be stored in the repository.
+OIDC authentication therefore requires `develocity-url`: it names both the server that issues the short-lived access token and the OIDC token's audience.
+
+```yaml
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          develocity-url: https://develocity.example.com
+          # No develocity-access-key: the action authenticates with a GitHub Actions OIDC token
+      - run: ./gradlew build
+```
+
+This requires:
+- The `id-token: write` permission for the job. A `permissions:` block grants only the permissions it lists,
+  so list `contents: read` and any other permission the job needs alongside it.
+- A Develocity server with a workload identity entry whose Audience is _exactly_ the `develocity-url` value,
+  and whose claim requirements match this repository. The values are compared as strings,
+  so `https://develocity.example.com/` and `https://develocity.example.com` are different audiences.
+- A Develocity server served over HTTPS on the default port, at the root of its host. As with an access key, the token is exchanged
+  at `https://<host>/api/auth/token`, using only the host of `develocity-url`.
+
+An access key always takes precedence: when one is configured, through the `develocity-access-key` input or the
+`DEVELOCITY_ACCESS_KEY` or `GRADLE_ENTERPRISE_ACCESS_KEY` environment variable, no OIDC token is requested.
+The `develocity-token-expiry` and `develocity-allow-untrusted-server` inputs apply as they do for an access key.
+
+Using an OIDC token never fails the step:
+- If the job lacks the `id-token: write` permission, the action logs a message and continues without Develocity authentication.
+- If the OIDC token cannot be obtained, or Develocity rejects it, the action logs a warning that names the audience and the reason,
+  and continues without Develocity authentication. Develocity rejects a token with the same `401` status whether the
+  workload identity entry is missing, its Audience does not match, its claim requirements are not met, or the server
+  does not support workload identity, so check each of these.
+
+The OIDC token is minted with `develocity-url` as its audience, and is only ever sent to that Develocity server,
+so it cannot be replayed to a different server. Only the resulting short-lived access token is made available to later steps.
+Pull requests from forks are never granted the `id-token: write` permission, so their builds run without Develocity authentication.
+
+#### Builds that configure Develocity themselves
+
+Setting `develocity-url` does not require Develocity injection. If your build already applies the Develocity Gradle plugin
+and configures its server, set `develocity-url` to that server's URL and leave injection disabled, as in the example above.
+The action uses `develocity-url` to request and exchange the OIDC token, and your build's own Develocity configuration is unchanged.
+Injection is only enabled by `develocity-injection-enabled: true` or `build-scan-publish: true`
+(see [Develocity plugin injection](#develocity-plugin-injection)).
+
+The Develocity Gradle plugin selects the access key by the hostname of the server it publishes to,
+so `develocity-url` must name the same host as the server configured in your build.
+If the hosts differ, the action still obtains a token, but the build runs without Develocity authentication.
+
+### Authenticating with a Develocity access key
+
+Develocity access keys are long-lived, creating risks if they are leaked. To mitigate this risk, 
+the `setup-gradle` action automatically attempts to exchange the access key for a short-lived access token
 to use when authenticating with Develocity. 
 The short-lived access token will then be used wherever a Develocity access key is required.
 
@@ -929,6 +994,9 @@ If a short-lived token cannot be retrieved (for example, if the Develocity serve
  - If the access key is provided via `develocity-access-key`, then no access token is set and authentication with Develocity will not succeed.
  - If the access key is provided via an environment variable, a warning will be logged and the environment variable will be left as-is. 
    This can result in long-lived access keys being unintentionally exposed to other workflow steps.
+ - If no access key is configured and a GitHub Actions OIDC token is used instead, a warning will be logged and no access token is set,
+   so authentication with Develocity will not succeed. The OIDC token itself is never exposed to other workflow steps.
+   See [Authenticating with a GitHub Actions OIDC token](#authenticating-with-a-github-actions-oidc-token).
 For more information on short-lived tokens, see [Develocity API documentation](https://docs.gradle.com/develocity/api-manual/#short_lived_access_tokens).
 
 ## Develocity plugin injection
@@ -961,20 +1029,21 @@ Here's a minimal example:
 This configuration will automatically apply `v4.6.1` of the [Develocity Gradle plugin](https://docs.gradle.com/develocity/gradle-plugin/), and publish build scans to https://develocity.your-server.com.
 
 This example assumes that the `develocity.your-server.com` server allows anonymous publishing of build scans.
-In the likely scenario that your Develocity server requires authentication, you will also need to pass a valid [Develocity access key](https://docs.gradle.com/develocity/gradle-plugin/#via_environment_variable) taken from a secret:
+In the likely scenario that your Develocity server requires authentication, either grant the job the `id-token: write` permission,
+so that the action can [authenticate with a GitHub Actions OIDC token](#authenticating-with-a-github-actions-oidc-token),
+or pass a valid [Develocity access key](https://docs.gradle.com/develocity/gradle-plugin/#via_environment_variable) taken from a secret:
 
 ```yaml
     - name: Setup Gradle
       uses: gradle/actions/setup-gradle@v6
       with:
         develocity-access-key: ${{ secrets.MY_DEVELOCITY_ACCESS_KEY }}
-
-    - name: Run a Gradle build with Develocity injection enabled
-      run: ./gradlew build
-      with:
         develocity-injection-enabled: true
         develocity-url: 'https://develocity.your-server.com'
         develocity-plugin-version: '4.0'
+
+    - name: Run a Gradle build with Develocity injection enabled
+      run: ./gradlew build
 ```
 
 This access key will be used during the action execution to get a short-lived token and set it to the DEVELOCITY_ACCESS_KEY environment variable.
@@ -1039,7 +1108,7 @@ Here's an example using the env vars:
 
 Develocity injection can also configure the build cache of your build.
 The remote build cache is configured with the [Develocity Build Cache connector](https://docs.gradle.com/develocity/gradle-plugin/current/#using_build_caching), which uses the Develocity server unless another server is configured.
-The connector authenticates with the same access key the Develocity Gradle plugin uses to publish Build Scans.
+The connector authenticates with the same credential the Develocity Gradle plugin uses to publish Build Scans.
 
 | Input                                                 | Description                                                                                                                 |
 |-------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------|

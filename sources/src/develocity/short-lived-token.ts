@@ -1,25 +1,55 @@
 import * as core from '@actions/core'
 import * as httpm from '@actions/http-client'
-import {DevelocityConfig} from '../configuration'
+import {DevelocityAccessKey, DevelocityAccessKeySource, DevelocityConfig} from '../configuration'
 import {recordDeprecation} from '../deprecation-collector'
 
+/** Overrides for tests: the delay between exchange retries, and the OIDC token request timeout. */
+export interface TokenRequestOptions {
+    retryInterval?: number
+    oidcTimeoutMs?: number
+}
+
 /**
- * Exchange the configured Develocity access key(s) for short-lived tokens, export them as the access
- * key env vars, and return the short-lived token matching the configured Develocity server URL (for
- * use as the `develocityAccessToken` cache option). Returns `undefined` when there is no access key,
- * token fetching fails, or no token matches the configured server.
+ * Obtain short-lived Develocity token(s), export them as the access key env vars, and return the
+ * short-lived token matching the configured Develocity server URL (for use as the
+ * `develocityAccessToken` cache option).
+ *
+ * When an access key is configured, it is exchanged for short-lived tokens. When none is configured
+ * but `develocity-url` is set, a GitHub Actions OIDC token with that URL as its audience is exchanged
+ * instead, if the workflow grants `id-token: write`.
+ *
+ * Returns `undefined` when there is no credential, token fetching fails, or no token matches the
+ * configured server. Never fails the step.
  */
-export async function setupToken(config: DevelocityConfig): Promise<string | undefined> {
-    const develocityAccessKey = config.getDevelocityAccessKey()
-    if (!develocityAccessKey) {
+export async function setupToken(
+    config: DevelocityConfig,
+    options: TokenRequestOptions = {}
+): Promise<string | undefined> {
+    const accessKey = config.getDevelocityAccessKeyWithSource()
+    if (accessKey) {
+        return setupTokenFromAccessKey(config, accessKey, options)
+    }
+    const develocityUrl = config.getDevelocityUrl()
+    if (!develocityUrl) {
+        // Not connected to Develocity
         return undefined
     }
+    return setupTokenFromOidc(config, develocityUrl, options)
+}
+
+async function setupTokenFromAccessKey(
+    config: DevelocityConfig,
+    accessKey: DevelocityAccessKey,
+    options: TokenRequestOptions
+): Promise<string | undefined> {
+    core.info(`Authenticating to Develocity with the access key from ${describeAccessKeySource(accessKey.source)}`)
     try {
         core.debug('Fetching short-lived token...')
         const tokens = await getToken(
-            develocityAccessKey,
+            accessKey.value,
             config.getDevelocityAllowUntrustedServer(),
-            config.getDevelocityTokenExpiry()
+            config.getDevelocityTokenExpiry(),
+            options
         )
         if (tokens != null && !tokens.isEmpty()) {
             core.debug(`Got token(s), setting the access key env vars`)
@@ -38,6 +68,86 @@ export async function setupToken(config: DevelocityConfig): Promise<string | und
         core.warning(`Failed to fetch short-lived token, reason: ${e}`)
     }
     return undefined
+}
+
+/**
+ * Exchange a GitHub Actions OIDC token, minted with `develocityUrl` as its audience, for a
+ * short-lived Develocity token. The audience is used exactly as written: Develocity compares it with
+ * the workload identity entry's Audience as a string. Any failure is reported as a warning, and the
+ * step continues without Develocity authentication. The OIDC token itself is never exported.
+ */
+async function setupTokenFromOidc(
+    config: DevelocityConfig,
+    develocityUrl: string,
+    options: TokenRequestOptions
+): Promise<string | undefined> {
+    if (!oidcAvailable()) {
+        core.info(
+            `No Develocity access key, and no 'id-token: write' permission to mint an OIDC token: not authenticating to Develocity.`
+        )
+        return undefined
+    }
+    const audience = develocityUrl
+    let exchanging = false
+    try {
+        const hostname = new URL(develocityUrl).hostname
+        const idToken = await mintIdToken(audience, options.oidcTimeoutMs)
+        exchanging = true
+        core.debug(`Exchanging a GitHub Actions OIDC token for a short-lived Develocity access token for ${hostname}`)
+        const client = new ShortLivedTokenClient(config.getDevelocityAllowUntrustedServer(), options.retryInterval)
+        const token = await client.fetchToken(
+            `https://${hostname}`,
+            {hostname, key: idToken},
+            config.getDevelocityTokenExpiry()
+        )
+        core.setSecret(token.key)
+        exportAccessKeyEnvVars(DevelocityAccessCredentials.of([token]).raw())
+        core.info(`Authenticating to Develocity with a GitHub Actions OIDC token (audience '${audience}')`)
+        return token.key
+    } catch (e) {
+        // Error messages from `core.getIDToken` span several lines
+        const reason = (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').trim().replace(/\.$/, '')
+        const remedy = exchanging
+            ? ` The server needs a workload identity entry whose Audience is exactly '${audience}' and whose claim requirements match this repository.`
+            : ''
+        core.warning(
+            `Could not authenticate to Develocity with a GitHub Actions OIDC token (audience '${audience}'): ${reason}.${remedy} Continuing without Develocity authentication.`
+        )
+        return undefined
+    }
+}
+
+/** Whether the workflow grants `id-token: write`, so that an OIDC token can be requested. */
+function oidcAvailable(): boolean {
+    return Boolean(process.env['ACTIONS_ID_TOKEN_REQUEST_URL'] && process.env['ACTIONS_ID_TOKEN_REQUEST_TOKEN'])
+}
+
+/** Request a GitHub Actions OIDC token for an audience. `core.getIDToken` has no timeout of its own. */
+async function mintIdToken(audience: string, timeoutMs = 10_000): Promise<string> {
+    let timer: NodeJS.Timeout | undefined
+    const timeout = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(
+            () => reject(new Error(`Timed out after ${timeoutMs}ms requesting a GitHub Actions OIDC token`)),
+            timeoutMs
+        )
+    })
+    try {
+        const token = await Promise.race([core.getIDToken(audience), timeout])
+        core.setSecret(token)
+        return token
+    } finally {
+        clearTimeout(timer)
+    }
+}
+
+function describeAccessKeySource(source: DevelocityAccessKeySource): string {
+    switch (source) {
+        case DevelocityAccessKeySource.Input:
+            return `the 'develocity-access-key' input`
+        case DevelocityAccessKeySource.DevelocityEnvVar:
+        case DevelocityAccessKeySource.GradleEnterpriseEnvVar:
+            return `the ${source} environment variable`
+    }
 }
 
 function exportAccessKeyEnvVars(value: string): void {
@@ -63,11 +173,12 @@ function handleMissingAccessToken(): void {
 export async function getToken(
     accessKey: string,
     allowUntrustedServer: undefined | boolean,
-    expiry: string
+    expiry: string,
+    options: TokenRequestOptions = {}
 ): Promise<DevelocityAccessCredentials | null> {
     const empty: Promise<DevelocityAccessCredentials | null> = new Promise(r => r(null))
     const develocityAccessKey = DevelocityAccessCredentials.parse(accessKey)
-    const shortLivedTokenClient = new ShortLivedTokenClient(allowUntrustedServer)
+    const shortLivedTokenClient = new ShortLivedTokenClient(allowUntrustedServer, options.retryInterval)
 
     if (develocityAccessKey == null) {
         return empty
@@ -92,9 +203,10 @@ export async function getToken(
 class ShortLivedTokenClient {
     httpc: httpm.HttpClient
     maxRetries = 3
-    retryInterval = 1000
+    retryInterval: number
 
-    constructor(develocityAllowUntrustedServer: boolean | undefined) {
+    constructor(develocityAllowUntrustedServer: boolean | undefined, retryInterval = 1000) {
+        this.retryInterval = retryInterval
         this.httpc = new httpm.HttpClient('gradle/actions/setup-gradle', undefined, {
             ignoreSslError: develocityAllowUntrustedServer
         })

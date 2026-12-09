@@ -150,7 +150,7 @@ inputs:
     required: false
 
   develocity-access-key:
-    description: Develocity access key. Should be set to a secret containing the Develocity Access key.
+    description: 'Develocity access key. Should be set to a secret containing the Develocity Access key. If omitted and `develocity-url` is set, the action authenticates with a GitHub Actions OIDC token when the workflow grants `id-token: write`.'
     required: false
 
   develocity-token-expiry:
@@ -162,7 +162,7 @@ inputs:
     required: false
 
   develocity-url:
-    description: The URL for the Develocity server.
+    description: 'The URL of the Develocity server used by this job. It is the server that Develocity injection configures, when injection is enabled. When no Develocity access key is configured, the action authenticates to this server with a GitHub Actions OIDC token: it requests the token with this exact value as its audience, then exchanges it with this server for a short-lived access token. Setting it does not by itself change the build.'
     required: false
 
   develocity-allow-untrusted-server:
