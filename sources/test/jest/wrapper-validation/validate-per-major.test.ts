@@ -86,23 +86,19 @@ interface Version {
 }
 
 /**
- * Mocks a versions endpoint, together with the checksum file of each of its versions.
+ * Mocks a versions endpoint, which provides the checksum of each of its versions.
  */
-function mockVersions(endpoint: string, versions: Version[], fetchedChecksums = versions): nock.Scope {
-    const scope = nock(SERVICES)
+function mockVersions(endpoint: string, versions: Version[]): nock.Scope {
+    return nock(SERVICES)
         .get(`/versions/${endpoint}`)
         .reply(
             200,
             versions.map(v => ({
                 version: v.version,
                 snapshot: v.snapshot ?? false,
-                wrapperChecksumUrl: `${SERVICES}/distributions/gradle-${v.version}-wrapper.jar.sha256`
+                wrapperChecksum: v.checksum
             }))
         )
-    for (const v of fetchedChecksums) {
-        scope.get(`/distributions/gradle-${v.version}-wrapper.jar.sha256`).reply(200, v.checksum)
-    }
-    return scope
 }
 
 async function validateWrappers(allowSnapshots = false): Promise<validate.ValidationResult> {
@@ -129,12 +125,7 @@ describe('fetching checksums per major version', () => {
         // The distributionUrl was updated without regenerating the wrapper jar
         const wrapper = createWrapper('project', distributionUrl('9.9.3'))
         const major = mockVersions('9', [OTHER_9])
-        // The checksums fetched for the major version are not fetched again
-        const all = mockVersions(
-            'all',
-            [OTHER_9, OTHER_8, {version: '8.14', checksum: wrapper.jar.checksum}],
-            [OTHER_8, {version: '8.14', checksum: wrapper.jar.checksum}]
-        )
+        const all = mockVersions('all', [OTHER_9, OTHER_8, {version: '8.14', checksum: wrapper.jar.checksum}])
 
         const result = await validateWrappers()
 
@@ -147,7 +138,7 @@ describe('fetching checksums per major version', () => {
     test('reports a wrapper jar as invalid only after considering all versions', async () => {
         const wrapper = createWrapper('project', distributionUrl('9.9.3'))
         const major = mockVersions('9', [OTHER_9])
-        const all = mockVersions('all', [OTHER_9, OTHER_8], [OTHER_8])
+        const all = mockVersions('all', [OTHER_9, OTHER_8])
 
         const result = await validateWrappers()
 
@@ -212,19 +203,12 @@ describe('fetching checksums per major version', () => {
         const invalid = createWrapper('d-invalid', distributionUrl('8.14'))
         const major9 = mockVersions('9', [{version: '9.9.3', checksum: valid9.jar.checksum}])
         const major8 = mockVersions('8', [OTHER_8])
-        const all = mockVersions(
-            'all',
-            [
-                OTHER_8,
-                {version: '9.9.3', checksum: valid9.jar.checksum},
-                {version: '7.6', checksum: outdated.jar.checksum},
-                {version: '6.9', checksum: unknown.jar.checksum}
-            ],
-            [
-                {version: '7.6', checksum: outdated.jar.checksum},
-                {version: '6.9', checksum: unknown.jar.checksum}
-            ]
-        )
+        const all = mockVersions('all', [
+            OTHER_8,
+            {version: '9.9.3', checksum: valid9.jar.checksum},
+            {version: '7.6', checksum: outdated.jar.checksum},
+            {version: '6.9', checksum: unknown.jar.checksum}
+        ])
 
         const result = await validateWrappers()
 
@@ -257,6 +241,32 @@ describe('fetching checksums per major version', () => {
         expect(all.isDone()).toBe(true)
     })
 
+    test('ignores a version listed without a wrapper checksum', async () => {
+        const wrapper = createWrapper('project', distributionUrl('3.5'))
+        const major = nock(SERVICES).get('/versions/3').reply(200, [{version: '3.5'}])
+        const all = nock(SERVICES).get('/versions/all').reply(200, [{version: '3.5'}, 'not a version', null])
+
+        const result = await validateWrappers()
+
+        expect(result.invalid).toEqual([wrapper.jar])
+        expect(result.toDisplayString()).not.toContain('may be valid')
+        expect(major.isDone()).toBe(true)
+        expect(all.isDone()).toBe(true)
+    })
+
+    test('logs the endpoints that were queried', async () => {
+        const wrapper = createWrapper('project', distributionUrl('9.9.3'))
+        mockVersions('9', [OTHER_9])
+        mockVersions('all', [OTHER_9, OTHER_8])
+
+        const result = await validateWrappers()
+
+        const logged = loggedOutput()
+        expect(result.invalid).toEqual([wrapper.jar])
+        expect(logged).toContain(`Fetched the wrapper checksums of 1 Gradle versions from ${SERVICES}/versions/9`)
+        expect(logged).toContain(`Fetched the wrapper checksums of 1 Gradle versions from ${SERVICES}/versions/all`)
+    })
+
     describe('for snapshots', () => {
         const SNAPSHOT = '9.10.0-20261209025237+0000'
         const snapshotUrl = `${SERVICES}/distributions-snapshots/gradle-${SNAPSHOT}-bin.zip`
@@ -274,9 +284,8 @@ describe('fetching checksums per major version', () => {
         test('rejects a snapshot when snapshots are not allowed', async () => {
             const wrapper = createWrapper('project', snapshotUrl)
             const snapshot = {version: SNAPSHOT, checksum: wrapper.jar.checksum, snapshot: true}
-            // The checksums of snapshots are not even fetched
-            const major = mockVersions('9', [OTHER_9, snapshot], [OTHER_9])
-            const all = mockVersions('all', [OTHER_9, OTHER_8, snapshot], [OTHER_8])
+            const major = mockVersions('9', [OTHER_9, snapshot])
+            const all = mockVersions('all', [OTHER_9, OTHER_8, snapshot])
 
             const result = await validateWrappers(false)
 
@@ -289,7 +298,7 @@ describe('fetching checksums per major version', () => {
             const wrapper = createWrapper('project', snapshotUrl)
             const checksumFile = `/distributions-snapshots/gradle-${SNAPSHOT}-wrapper.jar.sha256`
             const major = mockVersions('9', [OTHER_9])
-            const all = mockVersions('all', [OTHER_9, OTHER_8], [OTHER_8])
+            const all = mockVersions('all', [OTHER_9, OTHER_8])
             const snapshots = nock(SERVICES)
                 .get('/distributions-snapshots/')
                 .reply(200, `<html><body><a href="${checksumFile}">checksum</a></body></html>`)
@@ -299,6 +308,97 @@ describe('fetching checksums per major version', () => {
             const result = await validateWrappers(true)
 
             expect(result.valid).toEqual([wrapper.jar])
+            expect(major.isDone()).toBe(true)
+            expect(all.isDone()).toBe(true)
+            expect(snapshots.isDone()).toBe(true)
+        })
+
+        describe('when the checksum of a snapshot distribution cannot be fetched', () => {
+            const checksumFile = `/distributions-snapshots/gradle-${SNAPSHOT}-wrapper.jar.sha256`
+
+            function mockSnapshotDistribution(): nock.Interceptor {
+                mockVersions('all', [OTHER_8])
+                return nock(SERVICES)
+                    .get('/distributions-snapshots/')
+                    .reply(200, `<html><body><a href="${checksumFile}">checksum</a></body></html>`)
+                    .get(checksumFile)
+            }
+
+            test.each([
+                ['an error page', 403, '<html><body>Blocked by proxy</body></html>'],
+                ['not a checksum', 200, '<html><body>Please log in</body></html>']
+            ])('reports that a wrapper jar may be valid when the response is %s', async (_description, status, body) => {
+                expectFetchFailures()
+                const wrapper = createWrapper('project')
+                const snapshots = mockSnapshotDistribution().reply(status, body)
+
+                const result = await validateWrappers(true)
+
+                const logged = loggedOutput()
+                expect(result.invalid).toEqual([wrapper.jar])
+                expect(result.failedDownloads).toBe(1)
+                expect(result.toDisplayString()).toContain('These may be valid: 1 download(s) of official checksums failed')
+                expect(logged).toContain(`::warning::Could not fetch the wrapper checksum of Gradle ${SNAPSHOT}`)
+                expect(logged).toContain(checksumFile)
+                expect(logged).toContain('Fetched 0 of 1 snapshot checksums')
+                expect(snapshots.isDone()).toBe(true)
+            })
+
+            test('reports that a wrapper jar may be valid when the connection fails', async () => {
+                expectFetchFailures()
+                const wrapper = createWrapper('project')
+                const snapshots = mockSnapshotDistribution()
+                    .times(4)
+                    .replyWithError(Object.assign(new Error('Connection refused'), {code: 'ECONNREFUSED'}))
+
+                const result = await validateWrappers(true)
+
+                expect(result.invalid).toEqual([wrapper.jar])
+                expect(result.failedDownloads).toBe(1)
+                expect(loggedOutput()).toContain(`::warning::Could not fetch the wrapper checksum of Gradle ${SNAPSHOT}`)
+                expect(snapshots.isDone()).toBe(true)
+            })
+
+            test('accepts a checksum file ending with a line break', async () => {
+                const wrapper = createWrapper('project')
+                const snapshots = mockSnapshotDistribution().reply(200, `${wrapper.jar.checksum}\n`)
+
+                const result = await validateWrappers(true)
+
+                expect(result.valid).toEqual([wrapper.jar])
+                expect(snapshots.isDone()).toBe(true)
+            })
+        })
+
+        test('does not fetch the checksum file of a snapshot listed with all versions', async () => {
+            const wrapper = createWrapper('project')
+            const all = mockVersions('all', [{version: SNAPSHOT, checksum: '5'.repeat(64), snapshot: true}])
+            const snapshots = nock(SERVICES)
+                .get('/distributions-snapshots/')
+                .reply(200, `<html><body><a href="/distributions-snapshots/gradle-${SNAPSHOT}-wrapper.jar.sha256">checksum</a></body></html>`)
+
+            const result = await validateWrappers(true)
+
+            expect(result.invalid).toEqual([wrapper.jar])
+            expect(result.toDisplayString()).not.toContain('may be valid')
+            expect(all.isDone()).toBe(true)
+            expect(snapshots.isDone()).toBe(true)
+        })
+
+        test('still validates against all versions when the snapshot distributions cannot be listed', async () => {
+            expectFetchFailures()
+            const valid = createWrapper('a-valid')
+            const snapshot = createWrapper('b-snapshot', snapshotUrl)
+            const major = mockVersions('9', [OTHER_9])
+            const all = mockVersions('all', [OTHER_9, {version: '8.14', checksum: valid.jar.checksum}])
+            const snapshots = nock(SERVICES).get('/distributions-snapshots/').reply(403, 'Forbidden')
+
+            const result = await validateWrappers(true)
+
+            expect(result.valid).toEqual([valid.jar])
+            expect(result.invalid).toEqual([snapshot.jar])
+            expect(result.toDisplayString()).toContain('These may be valid: 1 download(s)')
+            expect(loggedOutput()).toContain('::warning::Could not list the snapshot distributions of Gradle')
             expect(major.isDone()).toBe(true)
             expect(all.isDone()).toBe(true)
             expect(snapshots.isDone()).toBe(true)

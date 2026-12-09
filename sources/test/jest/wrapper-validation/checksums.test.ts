@@ -9,6 +9,7 @@ const CHECKSUM_8_1 = 'ed2c26eba7cfb93cc2b7785d05e534f07b5b48b5e7fc941921cd098628
 async function fetchAll(allowSnapshots: boolean, knownChecksums: checksums.WrapperChecksums): Promise<checksums.WrapperChecksums> {
   const remoteChecksums = new checksums.RemoteChecksums(allowSnapshots, knownChecksums)
   await remoteChecksums.fetchAll()
+  expect(remoteChecksums.failures).toBe(0)
   return remoteChecksums.fetched
 }
 
@@ -56,6 +57,7 @@ test('fetches wrapper jar checksums of a single major version', async () => {
 
   expect(remoteChecksums.has(CHECKSUM_8_1)).toBe(true)
   expect(remoteChecksums.fetched.versions).toEqual(new Set(['8.1-rc-1', '8.1-rc-2', '8.1-rc-3', '8.1-rc-4', '8.1', '8.1.1']))
+  expect(remoteChecksums.failures).toBe(0)
 })
 
 test('fetches wrapper jar checksums for snapshots', async () => {
