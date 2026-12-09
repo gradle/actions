@@ -287,3 +287,69 @@ jobs:
         with:
           script: |
             core.setFailed('No Build Scan detected')
+
+  # Checks that the build cache inputs reach the init script. It needs no Develocity server, because
+  # `gradle help` does not use the build cache: the init script logs the configuration it applies.
+  inject-develocity-build-cache-from-input-actions:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{fromJSON(inputs.runner-os)}}
+        plugin-version: [ '3.16.2', '4.6.1' ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Initialize integ-test
+        uses: ./.github/actions/init-integ-test
+      - name: Setup Gradle
+        id: setup-gradle
+        uses: ./setup-gradle
+        with:
+          cache-read-only: false # For testing, allow writing cache entries on non-default branches
+          gradle-version: current
+          develocity-injection-enabled: true
+          develocity-url: 'https://solutions.develocity.cloud'
+          develocity-plugin-version: ${{ matrix.plugin-version }}
+          # Distinct values, so that inputs mapped to the wrong variable are detected
+          develocity-enforce-build-cache: true
+          develocity-remote-build-cache-enabled: true
+          develocity-remote-build-cache-push: true
+          develocity-remote-build-cache-server: 'https://build-cache.invalid'
+          develocity-remote-build-cache-path: 'test-cache'
+          develocity-remote-build-cache-allow-insecure-protocol: false
+          develocity-remote-build-cache-allow-untrusted-server: true
+          develocity-local-build-cache-enabled: true
+          develocity-local-build-cache-push: false
+      - name: Check build cache environment variables
+        shell: bash
+        run: |
+          check() {
+            if [ "${!1}" != "$2" ]; then
+              echo "::error::Expected $1='$2' but was '${!1}'"
+              failed=true
+            fi
+          }
+          check DEVELOCITY_INJECTION_ENFORCE_BUILD_CACHE true
+          check DEVELOCITY_INJECTION_REMOTE_BUILD_CACHE_ENABLED true
+          check DEVELOCITY_INJECTION_REMOTE_BUILD_CACHE_PUSH true
+          check DEVELOCITY_INJECTION_REMOTE_BUILD_CACHE_SERVER https://build-cache.invalid
+          check DEVELOCITY_INJECTION_REMOTE_BUILD_CACHE_PATH test-cache
+          check DEVELOCITY_INJECTION_REMOTE_BUILD_CACHE_ALLOW_INSECURE_PROTOCOL false
+          check DEVELOCITY_INJECTION_REMOTE_BUILD_CACHE_ALLOW_UNTRUSTED_SERVER true
+          check DEVELOCITY_INJECTION_LOCAL_BUILD_CACHE_ENABLED true
+          check DEVELOCITY_INJECTION_LOCAL_BUILD_CACHE_PUSH false
+          [ -z "$failed" ]
+      - name: Run Gradle build
+        id: gradle
+        working-directory: .github/workflow-samples/no-ge
+        shell: bash # Runs with pipefail, so a failing build fails the step despite tee
+        env:
+          DEVELOCITY_INJECTION_DEBUG: true # Logs the build cache configuration at lifecycle level
+        run: gradle help | tee build.log
+      - name: Check build cache configuration
+        working-directory: .github/workflow-samples/no-ge
+        shell: bash
+        run: |
+          grep -F "Configuring the remote build cache: https://build-cache.invalid, path: test-cache, enabled: true, push: true, allowInsecureProtocol: false, allowUntrustedServer: true" build.log
+          grep -F "Configuring the local build cache: enabled: true, push: false" build.log
