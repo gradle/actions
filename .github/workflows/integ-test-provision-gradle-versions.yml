@@ -45,14 +45,14 @@ jobs:
         cache-read-only: false # For testing, allow writing cache entries on non-default branches
         gradle-version: '6.9'
     - name: Test uses Gradle v6.9
-      working-directory: .github/workflow-samples/no-wrapper
+      working-directory: workflow-samples/no-wrapper
       run: gradle help "-DgradleVersionCheck=6.9"
     - name: Setup Gradle with v7.1.1
       uses: ./setup-gradle
       with:
         gradle-version: '7.1.1'
     - name: Test uses Gradle v7.1.1
-      working-directory: .github/workflow-samples/no-wrapper
+      working-directory: workflow-samples/no-wrapper
       run: gradle help "-DgradleVersionCheck=7.1.1"
     # Configure JDK 17 for Gradle 9 and later
     - name: Setup Java
@@ -65,7 +65,7 @@ jobs:
       with:
         gradle-version: release-candidate
     - name: Test use release-candidate
-      working-directory: .github/workflow-samples/no-wrapper
+      working-directory: workflow-samples/no-wrapper
       run: gradle help
     - name: Setup Gradle with current
       id: gradle-current
@@ -73,7 +73,7 @@ jobs:
       with:
         gradle-version: current
     - name: Test use current
-      working-directory: .github/workflow-samples/no-wrapper
+      working-directory: workflow-samples/no-wrapper
       run: gradle help
     - name: Check current version output parameter
       if: ${{ !startsWith(steps.gradle-current.outputs.gradle-version , '9.') }}
@@ -128,7 +128,7 @@ jobs:
           core.setFailed('Gradle version parameter not set correctly: value was "${{ steps.setup-gradle.outputs.gradle-version }}"')    
     - name: Run Gradle build
       id: gradle
-      working-directory: .github/workflow-samples/no-wrapper${{ matrix.build-root-suffix }}
+      working-directory: workflow-samples/no-wrapper${{ matrix.build-root-suffix }}
       run: gradle help "-DgradleVersionCheck=${{matrix.gradle}}"
     - name: Check Build Scan url
       if: ${{ !steps.gradle.outputs.build-scan-url }}

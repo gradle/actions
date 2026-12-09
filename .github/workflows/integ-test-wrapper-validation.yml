@@ -117,6 +117,7 @@ jobs:
           .github
           dist
           wrapper-validation
+          workflow-samples
 
     - name: Initialize integ-test
       uses: ./.github/actions/init-integ-test

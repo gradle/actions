@@ -48,7 +48,7 @@ jobs:
             caches/build-cache-*
             caches/*/executionHistory
     - name: Build using Gradle wrapper
-      working-directory: .github/workflow-samples/groovy-dsl
+      working-directory: workflow-samples/groovy-dsl
       run: ./gradlew test
 
   # Test that the gradle-user-home cache will cache dependencies, by running build with --offline
@@ -78,7 +78,7 @@ jobs:
             caches/*/executionHistory
         cache-read-only: true
     - name: Execute Gradle build with --offline
-      working-directory: .github/workflow-samples/groovy-dsl
+      working-directory: workflow-samples/groovy-dsl
       run: ./gradlew test --offline
 
   # Test that build scans are captured when caching is explicitly disabled
@@ -101,7 +101,7 @@ jobs:
         cache-disabled: true
     - name: Build using Gradle wrapper
       id: gradle
-      working-directory: .github/workflow-samples/groovy-dsl
+      working-directory: workflow-samples/groovy-dsl
       run: ./gradlew help
     - name: Check Build Scan url is captured
       if: ${{ !steps.gradle.outputs.build-scan-url }}
@@ -125,7 +125,7 @@ jobs:
       uses: ./setup-gradle
     - name: Build using Gradle wrapper
       id: gradle
-      working-directory: .github/workflow-samples/groovy-dsl
+      working-directory: workflow-samples/groovy-dsl
       run: ./gradlew help
     - name: Check Build Scan url is captured
       if: ${{ !steps.gradle.outputs.build-scan-url }}
@@ -149,7 +149,7 @@ jobs:
         cache-provider: external
     - name: Build using Gradle wrapper
       id: gradle
-      working-directory: .github/workflow-samples/groovy-dsl
+      working-directory: workflow-samples/groovy-dsl
       run: ./gradlew help
     - name: Check Build Scan url is captured
       if: ${{ !steps.gradle.outputs.build-scan-url }}
@@ -179,7 +179,7 @@ jobs:
       with:
         cache-write-only: true
     - name: Build using Gradle wrapper
-      working-directory: .github/workflow-samples/groovy-dsl
+      working-directory: workflow-samples/groovy-dsl
       run: ./gradlew test
 
   caching-config-verify-write-only:
@@ -203,6 +203,6 @@ jobs:
       with:
         cache-read-only: true
     - name: Execute Gradle build with --offline
-      working-directory: .github/workflow-samples/groovy-dsl
+      working-directory: workflow-samples/groovy-dsl
       run: ./gradlew test --offline
 

@@ -58,7 +58,7 @@ jobs:
         build-scan-terms-of-use-agree: 'yes'
     - name: Run Gradle build
       id: gradle
-      working-directory: .github/workflow-samples/no-ge
+      working-directory: workflow-samples/no-ge
       run: gradle help
     - name: Check Build Scan url
       if: ${{ !steps.gradle.outputs.build-scan-url }}

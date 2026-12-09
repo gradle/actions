@@ -41,7 +41,7 @@ jobs:
       uses: ./dependency-submission
       with:
         dependency-graph: generate-and-upload
-        build-root-directory: .github/workflow-samples/groovy-dsl
+        build-root-directory: workflow-samples/groovy-dsl
         cache-read-only: false
       env: 
         GRADLE_BUILD_ACTION_CACHE_KEY_JOB: groovy-dependency-submission
@@ -65,7 +65,7 @@ jobs:
     - name: Restore dependency graph
       uses: ./dependency-submission
       with:
-        build-root-directory: .github/workflow-samples/groovy-dsl
+        build-root-directory: workflow-samples/groovy-dsl
         additional-arguments: --offline
       env: 
         GRADLE_BUILD_ACTION_CACHE_KEY_JOB: groovy-dependency-submission
@@ -111,7 +111,7 @@ jobs:
     - name: Generate and submit dependency graph
       uses: ./dependency-submission
       with:
-        build-root-directory: .github/workflow-samples/kotlin-dsl
+        build-root-directory: workflow-samples/kotlin-dsl
 
   dependency-submission-multiple-builds:
     permissions:
@@ -131,15 +131,15 @@ jobs:
     - id: kotlin-dsl
       uses: ./dependency-submission
       with:
-        build-root-directory: .github/workflow-samples/kotlin-dsl
+        build-root-directory: workflow-samples/kotlin-dsl
     - id: groovy-dsl
       uses: ./dependency-submission
       with:
-        build-root-directory: .github/workflow-samples/groovy-dsl
+        build-root-directory: workflow-samples/groovy-dsl
     - id: groovy-dsl-again
       uses: ./dependency-submission
       with:
-        build-root-directory: .github/workflow-samples/groovy-dsl
+        build-root-directory: workflow-samples/groovy-dsl
         dependency-resolution-task: assemble
     - name: Check generated dependency graphs
       shell: bash
@@ -180,12 +180,12 @@ jobs:
       uses: ./dependency-submission
       with:
         dependency-graph: generate-and-upload
-        build-root-directory: .github/workflow-samples/kotlin-dsl
+        build-root-directory: workflow-samples/kotlin-dsl
     - id: groovy-dsl
       uses: ./dependency-submission
       with:
         dependency-graph: generate-and-upload
-        build-root-directory: .github/workflow-samples/groovy-dsl
+        build-root-directory: workflow-samples/groovy-dsl
 
   dependency-submission-config-cache:
     permissions:
@@ -200,7 +200,7 @@ jobs:
     - id: config-cache-store
       uses: ./dependency-submission
       with:
-        build-root-directory: .github/workflow-samples/groovy-dsl
+        build-root-directory: workflow-samples/groovy-dsl
         additional-arguments: --configuration-cache
     - name: Check and delete generated dependency graph
       shell: bash
@@ -213,7 +213,7 @@ jobs:
     - id: config-cache-reuse
       uses: ./dependency-submission
       with:
-        build-root-directory: .github/workflow-samples/groovy-dsl
+        build-root-directory: workflow-samples/groovy-dsl
         additional-arguments: --configuration-cache
     - name: Check no dependency graph is generated
       shell: bash
@@ -264,7 +264,7 @@ jobs:
       uses: ./dependency-submission
       with:
         gradle-version: ${{ matrix.gradle }}
-        build-root-directory: .github/workflow-samples/no-wrapper${{ matrix.build-root-suffix }}
+        build-root-directory: workflow-samples/no-wrapper${{ matrix.build-root-suffix }}
 
   dependency-submission-with-setup-gradle:
     permissions:
@@ -282,7 +282,7 @@ jobs:
       id: dependency-submission
       uses: ./dependency-submission
       with:
-        build-root-directory: .github/workflow-samples/groovy-dsl
+        build-root-directory: workflow-samples/groovy-dsl
     - name: Check and delete generated dependency graph
       shell: bash
       run: |
@@ -293,7 +293,7 @@ jobs:
         rm ${{ steps.dependency-submission.outputs.dependency-graph-file }}*
     - name: Run Gradle build
       run: ./gradlew build
-      working-directory: .github/workflow-samples/groovy-dsl
+      working-directory: workflow-samples/groovy-dsl
     - name: Check no dependency graph is generated
       shell: bash
       run: |
@@ -317,7 +317,7 @@ jobs:
       id: dependency-submission
       uses: ./dependency-submission
       with:
-        build-root-directory: .github/workflow-samples/groovy-dsl
+        build-root-directory: workflow-samples/groovy-dsl
         dependency-graph-exclude-projects: excluded-project
         dependency-graph-include-projects: included-project
         dependency-graph-exclude-configurations: excluded-configuration
@@ -360,7 +360,7 @@ jobs:
       with:
         dependency-graph: generate-and-submit
         dependency-graph-report-dir: '${{ github.workspace }}/custom/report-dir'
-        build-root-directory: .github/workflow-samples/groovy-dsl
+        build-root-directory: workflow-samples/groovy-dsl
     - name: Check generated dependency graphs
       shell: bash
       run: |
@@ -392,7 +392,7 @@ jobs:
       with:
         dependency-graph: generate-and-upload
         dependency-graph-report-dir: '${{ github.workspace }}/custom/report-dir'
-        build-root-directory: .github/workflow-samples/groovy-dsl
+        build-root-directory: workflow-samples/groovy-dsl
 
   dependency-submission-custom-report-dir-download-and-submit:
     permissions:
@@ -410,7 +410,7 @@ jobs:
       with:
         dependency-graph: download-and-submit
         dependency-graph-report-dir: '${{ github.workspace }}/custom/report-dir'
-        build-root-directory: .github/workflow-samples/groovy-dsl
+        build-root-directory: workflow-samples/groovy-dsl
       env: 
         DEPENDENCY_GRAPH_DOWNLOAD_ARTIFACT_NAME: custom-report-dir-upload # For testing, to avoid downloading artifacts from other worklfows
 

@@ -43,12 +43,12 @@ updates:
 
   - package-ecosystem: "gradle"
     directories:
-      - ".github/workflow-samples/gradle-plugin"
-      - ".github/workflow-samples/groovy-dsl"
-      - ".github/workflow-samples/java-toolchain"
-      - ".github/workflow-samples/kotlin-dsl"
-      - ".github/workflow-samples/no-wrapper"
-      - ".github/workflow-samples/no-wrapper-gradle-5"
+      - "workflow-samples/gradle-plugin"
+      - "workflow-samples/groovy-dsl"
+      - "workflow-samples/java-toolchain"
+      - "workflow-samples/kotlin-dsl"
+      - "workflow-samples/no-wrapper"
+      - "workflow-samples/no-wrapper-gradle-5"
       - "sources/test/init-scripts"
     registries:
       - gradle-plugin-portal
