@@ -1,6 +1,7 @@
 import * as find from './find'
 import * as checksums from './checksums'
 import * as hash from './hash'
+import {wrapperMajorVersions} from './wrapper-properties'
 import {resolve} from 'path'
 
 export async function findInvalidWrapperJars(
@@ -30,15 +31,27 @@ export async function findInvalidWrapperJars(
         // Otherwise fall back to fetching checksums from Gradle API and compare against them
         if (notYetValidatedWrappers.length > 0) {
             result.fetchedChecksums = true
-            const fetchedValidChecksums = await checksums.fetchUnknownChecksums(allowSnapshots, knownValidChecksums)
+            const remoteChecksums = new checksums.RemoteChecksums(allowSnapshots, knownValidChecksums)
+            const unmatched = (): WrapperJar[] =>
+                notYetValidatedWrappers.filter(wrapperJar => !remoteChecksums.has(wrapperJar.checksum))
 
-            for (const wrapperJar of notYetValidatedWrappers) {
-                if (!fetchedValidChecksums.checksums.has(wrapperJar.checksum)) {
-                    result.invalid.push(wrapperJar)
-                } else {
-                    result.valid.push(wrapperJar)
+            // Start with the versions of the major version each wrapper is configured for, a much smaller download.
+            const wrapperJarPaths = notYetValidatedWrappers.map(wrapperJar => resolve(gitRepoRoot, wrapperJar.path))
+            for (const majorVersion of wrapperMajorVersions(wrapperJarPaths)) {
+                if (unmatched().length > 0) {
+                    await remoteChecksums.fetchMajor(majorVersion)
                 }
             }
+
+            // The configured version says nothing certain about the wrapper jar, which is frequently older:
+            // a wrapper can only be declared invalid after considering all versions.
+            if (unmatched().length > 0) {
+                await remoteChecksums.fetchAll()
+            }
+
+            const invalid = unmatched()
+            result.valid.push(...notYetValidatedWrappers.filter(wrapperJar => !invalid.includes(wrapperJar)))
+            result.invalid.push(...invalid)
         }
     }
     return result

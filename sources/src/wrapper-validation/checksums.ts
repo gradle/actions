@@ -36,36 +36,105 @@ function loadKnownChecksums(): WrapperChecksums {
  */
 export const KNOWN_CHECKSUMS = loadKnownChecksums()
 
-export async function fetchUnknownChecksums(
-    allowSnapshots: boolean,
-    knownChecksums: WrapperChecksums
-): Promise<WrapperChecksums> {
-    const all = await httpGetJsonArray('https://services.gradle.org/versions/all')
-    const withChecksum = all.filter(
-        entry => typeof entry === 'object' && entry != null && entry.hasOwnProperty('wrapperChecksumUrl')
-    )
-    const allowed = withChecksum.filter(
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (entry: any) => allowSnapshots || !entry.snapshot
-    )
-    const notKnown = allowed.filter(
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (entry: any) => !knownChecksums.versions.has(entry.version)
-    )
+const VERSIONS_URL = 'https://services.gradle.org/versions'
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const checksumUrls = notKnown.map((entry: any) => [entry.version, entry.wrapperChecksumUrl] as [string, string])
-    if (allowSnapshots) {
-        await addDistributionSnapshotChecksumUrls(checksumUrls)
+interface VersionEntry {
+    version: string
+    wrapperChecksumUrl: string
+    snapshot?: boolean
+}
+
+function isVersionEntry(entry: unknown): entry is VersionEntry {
+    const candidate = entry as Partial<VersionEntry> | null
+    return (
+        typeof candidate === 'object' &&
+        candidate !== null &&
+        typeof candidate.version === 'string' &&
+        typeof candidate.wrapperChecksumUrl === 'string'
+    )
+}
+
+/**
+ * The wrapper checksums published on services.gradle.org for the Gradle versions that are not already known.
+ *
+ * Checksums accumulate over successive fetches, and the checksum of a version is fetched at most once.
+ */
+export class RemoteChecksums {
+    private readonly allowSnapshots: boolean
+    private readonly knownChecksums: WrapperChecksums
+
+    /** The checksums fetched so far */
+    readonly fetched = new WrapperChecksums()
+
+    constructor(allowSnapshots: boolean, knownChecksums: WrapperChecksums) {
+        this.allowSnapshots = allowSnapshots
+        this.knownChecksums = knownChecksums
     }
 
-    const wrapperChecksums = new WrapperChecksums()
-    await fetchAndStoreChecksums(checksumUrls, wrapperChecksums)
-    return wrapperChecksums
+    has(checksum: string): boolean {
+        return this.fetched.checksums.has(checksum)
+    }
+
+    /**
+     * Fetches the checksums of the versions of a single major version, a much smaller download than all versions.
+     *
+     * This is only an optimisation: on failure, nothing is fetched and `fetchAll` remains to be called.
+     */
+    async fetchMajor(majorVersion: number): Promise<void> {
+        if (!Number.isSafeInteger(majorVersion) || majorVersion < 0) {
+            return
+        }
+        try {
+            const checksumUrls = await this.unknownChecksumUrls(`${VERSIONS_URL}/${majorVersion}`)
+            await this.fetchChecksums(checksumUrls)
+        } catch (error) {
+            core.info(`Could not fetch the versions of Gradle ${majorVersion}.x, will consider all versions: ${error}`)
+        }
+    }
+
+    /**
+     * Fetches the checksums of all versions, including snapshot distributions when snapshots are allowed.
+     */
+    async fetchAll(): Promise<void> {
+        const checksumUrls = await this.unknownChecksumUrls(`${VERSIONS_URL}/all`)
+        if (this.allowSnapshots) {
+            await addDistributionSnapshotChecksumUrls(checksumUrls)
+        }
+        await this.fetchChecksums(checksumUrls)
+    }
+
+    private async unknownChecksumUrls(versionsUrl: string): Promise<[string, string][]> {
+        const versions = await httpGetJsonArray(versionsUrl)
+        return versions
+            .filter(isVersionEntry)
+            .filter(entry => this.allowSnapshots || !entry.snapshot)
+            .filter(
+                entry => !this.knownChecksums.versions.has(entry.version) && !this.fetched.versions.has(entry.version)
+            )
+            .map(entry => [entry.version, entry.wrapperChecksumUrl])
+    }
+
+    private async fetchChecksums(checksumUrls: [string, string][]): Promise<void> {
+        const batchSize = 10
+        for (let i = 0; i < checksumUrls.length; i += batchSize) {
+            const batch = checksumUrls.slice(i, i + batchSize)
+            await Promise.all(
+                batch.map(async ([version, url]) => {
+                    const checksum = await httpGetText(url)
+                    this.fetched.add(version, checksum)
+                })
+            )
+            core.info(`Fetched ${i + batch.length} of ${checksumUrls.length} checksums`)
+        }
+    }
 }
 
 async function httpGetJsonArray(url: string): Promise<unknown[]> {
-    return JSON.parse(await httpGetText(url))
+    const json = JSON.parse(await httpGetText(url))
+    if (!Array.isArray(json)) {
+        throw new Error(`Expected a JSON array from ${url}`)
+    }
+    return json
 }
 
 async function httpGetText(url: string): Promise<string> {
@@ -101,21 +170,4 @@ async function addDistributionSnapshotChecksumUrls(checksumUrls: [string, string
             checksumUrls.push([version, `https://services.gradle.org${url}`])
         }
     })
-}
-
-async function fetchAndStoreChecksums(
-    checksumUrls: [string, string][],
-    wrapperChecksums: WrapperChecksums
-): Promise<void> {
-    const batchSize = 10
-    for (let i = 0; i < checksumUrls.length; i += batchSize) {
-        const batch = checksumUrls.slice(i, i + batchSize)
-        await Promise.all(
-            batch.map(async ([version, url]) => {
-                const checksum = await httpGetText(url)
-                wrapperChecksums.add(version, checksum)
-            })
-        )
-        core.info(`Fetched ${i + batch.length} of ${checksumUrls.length} checksums`)
-    }
 }

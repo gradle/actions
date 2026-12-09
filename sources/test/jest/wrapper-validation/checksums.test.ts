@@ -6,6 +6,12 @@ jest.setTimeout(60000)
 
 const CHECKSUM_8_1 = 'ed2c26eba7cfb93cc2b7785d05e534f07b5b48b5e7fc941921cd098628abca58'
 
+async function fetchAll(allowSnapshots: boolean, knownChecksums: checksums.WrapperChecksums): Promise<checksums.WrapperChecksums> {
+  const remoteChecksums = new checksums.RemoteChecksums(allowSnapshots, knownChecksums)
+  await remoteChecksums.fetchAll()
+  return remoteChecksums.fetched
+}
+
 function knownChecksumsWithout8_1(): checksums.WrapperChecksums {
   const knownChecksums = new checksums.WrapperChecksums()
   // iterate over all known checksums and add them to the knownChecksums object
@@ -37,17 +43,25 @@ test('has loaded hardcoded wrapper jars checksums', async () => {
 })
 
 test('fetches wrapper jar checksums that are missing from hardcoded set', async () => {
-  const unknownChecksums = await checksums.fetchUnknownChecksums(false, knownChecksumsWithout8_1())
+  const unknownChecksums = await fetchAll(false, knownChecksumsWithout8_1())
 
   expect(unknownChecksums.checksums.size).toBeGreaterThan(0)
   expect(unknownChecksums.checksums.has(CHECKSUM_8_1)).toBe(true)
   expect(unknownChecksums.checksums.get(CHECKSUM_8_1)).toEqual(new Set(['8.1-rc-1', '8.1-rc-2', '8.1-rc-3', '8.1-rc-4', '8.1', '8.1.1']))
 })
 
+test('fetches wrapper jar checksums of a single major version', async () => {
+  const remoteChecksums = new checksums.RemoteChecksums(false, knownChecksumsWithout8_1())
+  await remoteChecksums.fetchMajor(8)
+
+  expect(remoteChecksums.has(CHECKSUM_8_1)).toBe(true)
+  expect(remoteChecksums.fetched.versions).toEqual(new Set(['8.1-rc-1', '8.1-rc-2', '8.1-rc-3', '8.1-rc-4', '8.1', '8.1.1']))
+})
+
 test('fetches wrapper jar checksums for snapshots', async () => {
   const knownChecksums = knownChecksumsWithout8_1()
-  const nonSnapshotChecksums = await checksums.fetchUnknownChecksums(false, knownChecksums)
-  const allValidChecksums = await checksums.fetchUnknownChecksums(true, knownChecksums)
+  const nonSnapshotChecksums = await fetchAll(false, knownChecksums)
+  const allValidChecksums = await fetchAll(true, knownChecksums)
 
   // Should always be many more snapshot versions
   expect(allValidChecksums.versions.size - nonSnapshotChecksums.versions.size).toBeGreaterThan(20)
@@ -70,7 +84,7 @@ describe('retry', () => {
             Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' }),
         )
 
-      const validChecksums = await checksums.fetchUnknownChecksums(false, knownChecksumsWithout8_1())
+      const validChecksums = await fetchAll(false, knownChecksumsWithout8_1())
       expect(validChecksums.checksums.size).toBeGreaterThan(0)
       nock.isDone()
     })
