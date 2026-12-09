@@ -1,8 +1,18 @@
 import nock from "nock";
-import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals'
+import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, jest} from '@jest/globals'
 
 import {DevelocityConfig} from "../../src/configuration";
 import {DevelocityAccessCredentials, getToken, resolveTokenForServer, setupToken} from "../../src/develocity/short-lived-token";
+
+// Every request must be answered by nock: a request that reaches the network is a test bug.
+beforeAll(() => {
+    nock.disableNetConnect()
+})
+
+afterAll(() => {
+    nock.cleanAll()
+    nock.enableNetConnect()
+})
 
 describe('access key format warnings', () => {
     // `core.warning` is an ESM export and cannot be spied on, so capture the workflow command it
@@ -210,33 +220,32 @@ describe('short lived tokens', () => {
 })
 
 describe('short lived tokens with retry', () => {
+    const fastRetry = {retryInterval: 1}
+
     afterEach(() => {
         nock.cleanAll()
-        nock.restore()
     })
 
     it('get short lived token fails when cannot connect', async () => {
-        nock('http://localhost:3333')
+        const scope = nock('https://localhost')
             .post('/api/auth/token')
             .times(3)
-            .replyWithError({
-                message: 'connect ECONNREFUSED 127.0.0.1:3333',
-                code: 'ECONNREFUSED'
-            })
-        await expect(getToken('localhost=key0', false, ''))
+            .replyWithError('connect ECONNREFUSED')
+        await expect(getToken('localhost=key0', false, '', fastRetry))
             .resolves
             .toBeNull()
+        expect(scope.isDone()).toBe(true)
     })
 
     it('get short lived token is null when request fails', async () => {
-        nock('http://dev:3333')
+        const scope = nock('https://dev')
             .post('/api/auth/token')
             .times(3)
             .reply(500, 'Internal error')
-        expect.assertions(1)
-        await expect(getToken('dev=xyz', false, ''))
+        await expect(getToken('dev=xyz', false, '', fastRetry))
             .resolves
             .toBeNull()
+        expect(scope.isDone()).toBe(true)
     })
 })
 
@@ -279,7 +288,10 @@ describe('resolveTokenForServer', () => {
     })
 })
 
-describe('setupToken credential source', () => {
+describe('setupToken', () => {
+    const OIDC_REQUEST_URL = 'https://oidc.test/token?api-version=2.0'
+    const OIDC_REQUEST_TOKEN = 'oidc-request-token'
+    const OIDC_TOKEN = 'eyJhbGciOiJSUzI1NiJ9.eyJhdWQiOiJodHRwczovL2RldiJ9.c2lnbmF0dXJl'
     const ENV_VARS = [
         'INPUT_DEVELOCITY-ACCESS-KEY',
         'INPUT_DEVELOCITY-URL',
@@ -287,21 +299,44 @@ describe('setupToken credential source', () => {
         'INPUT_DEVELOCITY-ALLOW-UNTRUSTED-SERVER',
         'DEVELOCITY_ACCESS_KEY',
         'GRADLE_ENTERPRISE_ACCESS_KEY',
+        'ACTIONS_ID_TOKEN_REQUEST_URL',
+        'ACTIONS_ID_TOKEN_REQUEST_TOKEN',
         'GITHUB_ENV'
     ]
+    const options = {retryInterval: 1}
     let savedEnv: Record<string, string | undefined>
     let stdout: jest.SpiedFunction<typeof process.stdout.write>
 
-    const output = (): string[] => stdout.mock.calls.map(call => String(call[0]).trim())
+    const output = (): string[] =>
+        stdout.mock.calls
+            .map(call => String(call[0]).trim())
+            .filter(line => !line.startsWith('::debug::') && !line.startsWith('::add-mask::'))
+    const warnings = (): string[] =>
+        output()
+            .filter(line => line.startsWith('::warning::'))
+            .map(line => line.substring('::warning::'.length))
     const sourceLines = (): string[] => output().filter(line => line.startsWith('Authenticating to Develocity'))
+
+    const grantIdTokenWrite = (): void => {
+        process.env['ACTIONS_ID_TOKEN_REQUEST_URL'] = OIDC_REQUEST_URL
+        process.env['ACTIONS_ID_TOKEN_REQUEST_TOKEN'] = OIDC_REQUEST_TOKEN
+    }
+
+    /** Expect a request for an OIDC token with the given audience, and answer it. */
+    const oidcEndpoint = (audience: string): nock.Interceptor =>
+        nock('https://oidc.test')
+            .get('/token')
+            .query({'api-version': '2.0', audience})
+            .matchHeader('authorization', `Bearer ${OIDC_REQUEST_TOKEN}`)
+
+    const expectNothingExported = (): void => {
+        expect(process.env['DEVELOCITY_ACCESS_KEY']).toBeUndefined()
+        expect(process.env['GRADLE_ENTERPRISE_ACCESS_KEY']).toBeUndefined()
+    }
 
     beforeEach(() => {
         savedEnv = Object.fromEntries(ENV_VARS.map(name => [name, process.env[name]]))
         ENV_VARS.forEach(name => delete process.env[name])
-        // An earlier suite calls nock.restore(), which turns HTTP interception off
-        if (!nock.isActive()) {
-            nock.activate()
-        }
         stdout = jest.spyOn(process.stdout, 'write').mockImplementation(() => true)
     })
 
@@ -317,33 +352,191 @@ describe('setupToken credential source', () => {
         }
     })
 
-    it('logs nothing when no access key is configured', async () => {
-        await expect(setupToken(new DevelocityConfig())).resolves.toBeUndefined()
+    describe('with an access key', () => {
+        it.each([
+            ['the input', 'INPUT_DEVELOCITY-ACCESS-KEY', "the 'develocity-access-key' input"],
+            ['DEVELOCITY_ACCESS_KEY', 'DEVELOCITY_ACCESS_KEY', 'the DEVELOCITY_ACCESS_KEY environment variable'],
+            [
+                'GRADLE_ENTERPRISE_ACCESS_KEY',
+                'GRADLE_ENTERPRISE_ACCESS_KEY',
+                'the GRADLE_ENTERPRISE_ACCESS_KEY environment variable'
+            ]
+        ])('names %s as the source, never the value, and does not mint an OIDC token', async (_description, envVar, expectedSource) => {
+            process.env[envVar] = 'dev=secret-access-key'
+            process.env['INPUT_DEVELOCITY-URL'] = 'https://dev'
+            grantIdTokenWrite()
+            const oidc = oidcEndpoint('https://dev').reply(200, {value: OIDC_TOKEN})
+            nock('https://dev')
+                .post('/api/auth/token')
+                .matchHeader('authorization', 'Bearer secret-access-key')
+                .reply(200, 'short-lived-token')
 
-        expect(output()).toEqual([])
+            await expect(setupToken(new DevelocityConfig(), options)).resolves.toBe('short-lived-token')
+
+            expect(oidc.isDone()).toBe(false)
+            expect(sourceLines()).toEqual([`Authenticating to Develocity with the access key from ${expectedSource}`])
+            expect(output().join('\n')).not.toContain('secret-access-key')
+            expect(process.env['DEVELOCITY_ACCESS_KEY']).toBe('dev=short-lived-token')
+            expect(process.env['GRADLE_ENTERPRISE_ACCESS_KEY']).toBe('dev=short-lived-token')
+        })
     })
 
-    it.each([
-        ['the input', 'INPUT_DEVELOCITY-ACCESS-KEY', "the 'develocity-access-key' input"],
-        ['DEVELOCITY_ACCESS_KEY', 'DEVELOCITY_ACCESS_KEY', 'the DEVELOCITY_ACCESS_KEY environment variable'],
-        [
-            'GRADLE_ENTERPRISE_ACCESS_KEY',
-            'GRADLE_ENTERPRISE_ACCESS_KEY',
-            'the GRADLE_ENTERPRISE_ACCESS_KEY environment variable'
-        ]
-    ])('names %s as the source, never the value', async (_description, envVar, expectedSource) => {
-        process.env[envVar] = 'dev=secret-access-key'
-        process.env['INPUT_DEVELOCITY-URL'] = 'https://dev'
-        nock('https://dev')
-            .post('/api/auth/token')
-            .matchHeader('authorization', 'Bearer secret-access-key')
-            .reply(200, 'short-lived-token')
+    describe('without an access key', () => {
+        it('does nothing when develocity-url is not set', async () => {
+            grantIdTokenWrite()
+            const oidc = oidcEndpoint('').reply(200, {value: OIDC_TOKEN})
 
-        await expect(setupToken(new DevelocityConfig())).resolves.toBe('short-lived-token')
+            await expect(setupToken(new DevelocityConfig(), options)).resolves.toBeUndefined()
 
-        expect(sourceLines()).toEqual([`Authenticating to Develocity with the access key from ${expectedSource}`])
-        expect(output().join('\n')).not.toContain('secret-access-key')
-        expect(process.env['DEVELOCITY_ACCESS_KEY']).toBe('dev=short-lived-token')
-        expect(process.env['GRADLE_ENTERPRISE_ACCESS_KEY']).toBe('dev=short-lived-token')
+            expect(oidc.isDone()).toBe(false)
+            expect(output()).toEqual([])
+            expectNothingExported()
+        })
+
+        it.each([
+            ['neither OIDC variable is set', []],
+            ['only ACTIONS_ID_TOKEN_REQUEST_URL is set', ['ACTIONS_ID_TOKEN_REQUEST_URL']],
+            ['only ACTIONS_ID_TOKEN_REQUEST_TOKEN is set', ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']]
+        ])('logs an info line, without a warning, when %s', async (_description, present: string[]) => {
+            process.env['INPUT_DEVELOCITY-URL'] = 'https://dev'
+            grantIdTokenWrite()
+            for (const name of ['ACTIONS_ID_TOKEN_REQUEST_URL', 'ACTIONS_ID_TOKEN_REQUEST_TOKEN']) {
+                if (!present.includes(name)) delete process.env[name]
+            }
+
+            await expect(setupToken(new DevelocityConfig(), options)).resolves.toBeUndefined()
+
+            expect(output()).toEqual([
+                "No Develocity access key, and no 'id-token: write' permission to mint an OIDC token: not authenticating to Develocity."
+            ])
+            expect(warnings()).toEqual([])
+            expectNothingExported()
+        })
+
+        it('exchanges an OIDC token minted for develocity-url', async () => {
+            process.env['INPUT_DEVELOCITY-URL'] = 'https://develocity.example.com'
+            grantIdTokenWrite()
+            const oidc = oidcEndpoint('https://develocity.example.com').reply(200, {value: OIDC_TOKEN})
+            const exchange = nock('https://develocity.example.com')
+                .post('/api/auth/token')
+                .matchHeader('authorization', `Bearer ${OIDC_TOKEN}`)
+                .reply(200, 'short-lived-token')
+
+            await expect(setupToken(new DevelocityConfig(), options)).resolves.toBe('short-lived-token')
+
+            expect(oidc.isDone()).toBe(true)
+            expect(exchange.isDone()).toBe(true)
+            expect(process.env['DEVELOCITY_ACCESS_KEY']).toBe('develocity.example.com=short-lived-token')
+            expect(process.env['GRADLE_ENTERPRISE_ACCESS_KEY']).toBe('develocity.example.com=short-lived-token')
+            expect(sourceLines()).toEqual([
+                "Authenticating to Develocity with a GitHub Actions OIDC token (audience 'https://develocity.example.com')"
+            ])
+            expect(warnings()).toEqual([])
+        })
+
+        it('requests the configured token expiry', async () => {
+            process.env['INPUT_DEVELOCITY-URL'] = 'https://dev'
+            process.env['INPUT_DEVELOCITY-TOKEN-EXPIRY'] = '4'
+            grantIdTokenWrite()
+            oidcEndpoint('https://dev').reply(200, {value: OIDC_TOKEN})
+            const exchange = nock('https://dev')
+                .post('/api/auth/token')
+                .query({expiresInHours: '4'})
+                .reply(200, 'short-lived-token')
+
+            await expect(setupToken(new DevelocityConfig(), options)).resolves.toBe('short-lived-token')
+
+            expect(exchange.isDone()).toBe(true)
+        })
+
+        it.each([
+            ['a port and a path', 'https://dev.example.com:8443/develocity'],
+            ['a trailing slash', 'https://dev.example.com/']
+        ])('uses a develocity-url with %s verbatim as the audience, and its bare hostname for the credential', async (_description, develocityUrl) => {
+            process.env['INPUT_DEVELOCITY-URL'] = develocityUrl
+            grantIdTokenWrite()
+            const oidc = oidcEndpoint(develocityUrl).reply(200, {value: OIDC_TOKEN})
+            // The exchange goes to https://<hostname>, as it does for an access key
+            nock('https://dev.example.com').post('/api/auth/token').reply(200, 'short-lived-token')
+
+            await expect(setupToken(new DevelocityConfig(), options)).resolves.toBe('short-lived-token')
+
+            expect(oidc.isDone()).toBe(true)
+            expect(process.env['DEVELOCITY_ACCESS_KEY']).toBe('dev.example.com=short-lived-token')
+        })
+
+        it('warns and continues when the OIDC token request fails', async () => {
+            process.env['INPUT_DEVELOCITY-URL'] = 'https://dev'
+            grantIdTokenWrite()
+            oidcEndpoint('https://dev').reply(500, {message: 'Internal error'})
+
+            await expect(setupToken(new DevelocityConfig(), options)).resolves.toBeUndefined()
+
+            expect(warnings()).toHaveLength(1)
+            expect(warnings()[0]).toMatch(
+                /^Could not authenticate to Develocity with a GitHub Actions OIDC token \(audience 'https:\/\/dev'\): .*500.* Continuing without Develocity authentication\.$/
+            )
+            expect(warnings()[0]).not.toContain('workload identity')
+            expect(sourceLines()).toEqual([])
+            expectNothingExported()
+        })
+
+        it('warns and continues when the OIDC token request times out', async () => {
+            process.env['INPUT_DEVELOCITY-URL'] = 'https://dev'
+            grantIdTokenWrite()
+            oidcEndpoint('https://dev').delay(500).reply(200, {value: OIDC_TOKEN})
+
+            await expect(setupToken(new DevelocityConfig(), {...options, oidcTimeoutMs: 10})).resolves.toBeUndefined()
+
+            expect(warnings()).toEqual([
+                "Could not authenticate to Develocity with a GitHub Actions OIDC token (audience 'https://dev'): Timed out after 10ms requesting a GitHub Actions OIDC token. Continuing without Develocity authentication."
+            ])
+            expectNothingExported()
+        })
+
+        it('warns and continues, without minting, when develocity-url cannot be parsed', async () => {
+            process.env['INPUT_DEVELOCITY-URL'] = 'not a url'
+            grantIdTokenWrite()
+            const oidc = oidcEndpoint('not a url').reply(200, {value: OIDC_TOKEN})
+
+            await expect(setupToken(new DevelocityConfig(), options)).resolves.toBeUndefined()
+
+            expect(oidc.isDone()).toBe(false)
+            expect(warnings()).toHaveLength(1)
+            expect(warnings()[0]).toMatch(/^Could not authenticate to Develocity with a GitHub Actions OIDC token \(audience 'not a url'\): /)
+            expectNothingExported()
+        })
+
+        it('warns with the remedy, and never exports the OIDC token, when the exchange is rejected', async () => {
+            process.env['INPUT_DEVELOCITY-URL'] = 'https://develocity.example.com'
+            grantIdTokenWrite()
+            oidcEndpoint('https://develocity.example.com').reply(200, {value: OIDC_TOKEN})
+            const exchange = nock('https://develocity.example.com').post('/api/auth/token').times(3).reply(401)
+
+            await expect(setupToken(new DevelocityConfig(), options)).resolves.toBeUndefined()
+
+            expect(exchange.isDone()).toBe(true)
+            expect(warnings()).toEqual([
+                "Could not authenticate to Develocity with a GitHub Actions OIDC token (audience 'https://develocity.example.com'): " +
+                    'Develocity short lived token request failed https://develocity.example.com with status code 401. ' +
+                    "The server needs a workload identity entry whose Audience is exactly 'https://develocity.example.com' " +
+                    'and whose claim requirements match this repository. Continuing without Develocity authentication.'
+            ])
+            expect(sourceLines()).toEqual([])
+            expectNothingExported()
+        })
+
+        it('warns with the remedy when the exchange cannot connect', async () => {
+            process.env['INPUT_DEVELOCITY-URL'] = 'https://dev'
+            grantIdTokenWrite()
+            oidcEndpoint('https://dev').reply(200, {value: OIDC_TOKEN})
+            nock('https://dev').post('/api/auth/token').times(3).replyWithError('connect ECONNREFUSED')
+
+            await expect(setupToken(new DevelocityConfig(), options)).resolves.toBeUndefined()
+
+            expect(warnings()).toHaveLength(1)
+            expect(warnings()[0]).toContain('connect ECONNREFUSED')
+            expectNothingExported()
+        })
     })
 })
