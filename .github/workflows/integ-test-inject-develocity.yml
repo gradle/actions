@@ -288,6 +288,57 @@ jobs:
           script: |
             core.setFailed('No Build Scan detected')
 
+  # setup-gradle mints a GitHub Actions OIDC token itself when `develocity-url` is set, no access key is
+  # configured and the job grants `id-token: write`. The credential path does not depend on the Gradle
+  # version, so a smaller matrix suffices.
+  inject-develocity-with-oidc:
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        gradle: ['current', '5.6.4']
+        os: ${{fromJSON(inputs.runner-os)}}
+        plugin-version: [ '3.16.2', '4.6.1' ]
+        include:
+          - java-version: 17
+          - gradle: '5.6.4'
+            java-version: 11
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Initialize integ-test
+        uses: ./.github/actions/init-integ-test
+        with:
+          java-version: ${{ matrix.java-version }}
+      - name: Setup Gradle
+        id: setup-gradle
+        uses: ./setup-gradle
+        with:
+          cache-read-only: false # For testing, allow writing cache entries on non-default branches
+          gradle-version: ${{ matrix.gradle }}
+          develocity-injection-enabled: true
+          develocity-url: 'https://solutions.develocity.cloud'
+          develocity-plugin-version: ${{ matrix.plugin-version }}
+      - name: Run Gradle build
+        id: gradle
+        working-directory: .github/workflow-samples/no-ge
+        run: gradle help
+      - name: Check Build Scan url
+        if: ${{ !steps.gradle.outputs.build-scan-url }}
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            core.setFailed('No Build Scan detected')
+      - name: Check short lived token (DEVELOCITY_ACCESS_KEY)
+        shell: bash
+        run: "[ ${#DEVELOCITY_ACCESS_KEY} -gt 500 ] || (echo 'DEVELOCITY_ACCESS_KEY does not look like a short lived token'; exit 1)"
+      - name: Check short lived token (GRADLE_ENTERPRISE_ACCESS_KEY)
+        shell: bash
+        run: "[ ${#GRADLE_ENTERPRISE_ACCESS_KEY} -gt 500 ] || (echo 'GRADLE_ENTERPRISE_ACCESS_KEY does not look like a short lived token'; exit 1)"
+
   # Checks that the build cache inputs reach the init script. It needs no Develocity server, because
   # `gradle help` does not use the build cache: the init script logs the configuration it applies.
   inject-develocity-build-cache-from-input-actions:
@@ -321,6 +372,12 @@ jobs:
           develocity-remote-build-cache-allow-untrusted-server: true
           develocity-local-build-cache-enabled: true
           develocity-local-build-cache-push: false
+      # This job sets `develocity-url` without granting `id-token: write`, so no OIDC token can be minted
+      - name: Check no access key was set
+        shell: bash
+        run: |
+          [ -z "${DEVELOCITY_ACCESS_KEY}" ] || (echo 'DEVELOCITY_ACCESS_KEY should not be set without id-token: write'; exit 1)
+          [ -z "${GRADLE_ENTERPRISE_ACCESS_KEY}" ] || (echo 'GRADLE_ENTERPRISE_ACCESS_KEY should not be set without id-token: write'; exit 1)
       - name: Check build cache environment variables
         shell: bash
         run: |
