@@ -875,9 +875,9 @@ It obtains that token either from a GitHub Actions OIDC token, which needs no st
 ### Authenticating with a GitHub Actions OIDC token
 
 When `develocity-url` is set and no Develocity access key is configured, `setup-gradle` requests a GitHub Actions OIDC token
-whose audience is the `develocity-url` value, and exchanges it with Develocity for a short-lived access token.
+whose audience is the `develocity-url` value, and exchanges it with the Develocity server at `develocity-url` for a short-lived access token.
 That token is then used exactly as a token obtained from an access key would be, so no Develocity secret needs to be stored in the repository.
-OIDC authentication therefore requires `develocity-url`: it is the only source of the token's audience.
+OIDC authentication therefore requires `develocity-url`: it names both the server that issues the short-lived access token and the OIDC token's audience.
 
 ```yaml
 permissions:
@@ -902,6 +902,8 @@ This requires:
 - A Develocity server with a workload identity entry whose Audience is _exactly_ the `develocity-url` value,
   and whose claim requirements match this repository. The values are compared as strings,
   so `https://develocity.example.com/` and `https://develocity.example.com` are different audiences.
+- A Develocity server served over HTTPS on the default port, at the root of its host. As with an access key, the token is exchanged
+  at `https://<host>/api/auth/token`, using only the host of `develocity-url`.
 
 An access key always takes precedence: when one is configured, through the `develocity-access-key` input or the
 `DEVELOCITY_ACCESS_KEY` or `GRADLE_ENTERPRISE_ACCESS_KEY` environment variable, no OIDC token is requested.
