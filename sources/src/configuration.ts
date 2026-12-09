@@ -255,6 +255,17 @@ export enum JobSummaryOption {
     OnFailure = 'on-failure'
 }
 
+export enum DevelocityAccessKeySource {
+    Input = 'input',
+    DevelocityEnvVar = 'DEVELOCITY_ACCESS_KEY',
+    GradleEnterpriseEnvVar = 'GRADLE_ENTERPRISE_ACCESS_KEY'
+}
+
+export interface DevelocityAccessKey {
+    source: DevelocityAccessKeySource
+    value: string
+}
+
 export class DevelocityConfig {
     static DevelocityAccessKeyEnvVar = 'DEVELOCITY_ACCESS_KEY'
     static GradleEnterpriseAccessKeyEnvVar = 'GRADLE_ENTERPRISE_ACCESS_KEY'
@@ -272,12 +283,28 @@ export class DevelocityConfig {
     }
 
     getDevelocityAccessKey(): string {
-        return (
-            core.getInput('develocity-access-key') ||
-            process.env[DevelocityConfig.DevelocityAccessKeyEnvVar] ||
-            process.env[DevelocityConfig.GradleEnterpriseAccessKeyEnvVar] ||
-            ''
-        )
+        return this.getDevelocityAccessKeyWithSource()?.value ?? ''
+    }
+
+    /**
+     * The configured Develocity access key and where it came from, or `undefined` when none is
+     * configured. Sources are checked in precedence order: the `develocity-access-key` input, then the
+     * `DEVELOCITY_ACCESS_KEY` env var, then the `GRADLE_ENTERPRISE_ACCESS_KEY` env var. A blank value
+     * counts as not configured, so the next source is used.
+     */
+    getDevelocityAccessKeyWithSource(): DevelocityAccessKey | undefined {
+        const candidates: DevelocityAccessKey[] = [
+            {source: DevelocityAccessKeySource.Input, value: core.getInput('develocity-access-key')},
+            {
+                source: DevelocityAccessKeySource.DevelocityEnvVar,
+                value: process.env[DevelocityConfig.DevelocityAccessKeyEnvVar] ?? ''
+            },
+            {
+                source: DevelocityAccessKeySource.GradleEnterpriseEnvVar,
+                value: process.env[DevelocityConfig.GradleEnterpriseAccessKeyEnvVar] ?? ''
+            }
+        ]
+        return candidates.find(candidate => candidate.value.trim() !== '')
     }
 
     getDevelocityTokenExpiry(): string {

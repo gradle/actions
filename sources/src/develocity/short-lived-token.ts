@@ -1,6 +1,6 @@
 import * as core from '@actions/core'
 import * as httpm from '@actions/http-client'
-import {DevelocityConfig} from '../configuration'
+import {DevelocityAccessKeySource, DevelocityConfig} from '../configuration'
 import {recordDeprecation} from '../deprecation-collector'
 
 /**
@@ -10,10 +10,12 @@ import {recordDeprecation} from '../deprecation-collector'
  * token fetching fails, or no token matches the configured server.
  */
 export async function setupToken(config: DevelocityConfig): Promise<string | undefined> {
-    const develocityAccessKey = config.getDevelocityAccessKey()
-    if (!develocityAccessKey) {
+    const accessKey = config.getDevelocityAccessKeyWithSource()
+    if (!accessKey) {
         return undefined
     }
+    core.info(`Authenticating to Develocity with the access key from ${describeAccessKeySource(accessKey.source)}`)
+    const develocityAccessKey = accessKey.value
     try {
         core.debug('Fetching short-lived token...')
         const tokens = await getToken(
@@ -38,6 +40,16 @@ export async function setupToken(config: DevelocityConfig): Promise<string | und
         core.warning(`Failed to fetch short-lived token, reason: ${e}`)
     }
     return undefined
+}
+
+function describeAccessKeySource(source: DevelocityAccessKeySource): string {
+    switch (source) {
+        case DevelocityAccessKeySource.Input:
+            return `the 'develocity-access-key' input`
+        case DevelocityAccessKeySource.DevelocityEnvVar:
+        case DevelocityAccessKeySource.GradleEnterpriseEnvVar:
+            return `the ${source} environment variable`
+    }
 }
 
 function exportAccessKeyEnvVars(value: string): void {

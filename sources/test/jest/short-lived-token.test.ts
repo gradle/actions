@@ -1,7 +1,8 @@
 import nock from "nock";
 import {afterEach, beforeEach, describe, expect, it, jest} from '@jest/globals'
 
-import {DevelocityAccessCredentials, getToken, resolveTokenForServer} from "../../src/develocity/short-lived-token";
+import {DevelocityConfig} from "../../src/configuration";
+import {DevelocityAccessCredentials, getToken, resolveTokenForServer, setupToken} from "../../src/develocity/short-lived-token";
 
 describe('access key format warnings', () => {
     // `core.warning` is an ESM export and cannot be spied on, so capture the workflow command it
@@ -275,5 +276,74 @@ describe('resolveTokenForServer', () => {
 
     it('returns undefined when there are no tokens', () => {
         expect(resolveTokenForServer(credentials(), 'https://ge.example.com')).toBeUndefined()
+    })
+})
+
+describe('setupToken credential source', () => {
+    const ENV_VARS = [
+        'INPUT_DEVELOCITY-ACCESS-KEY',
+        'INPUT_DEVELOCITY-URL',
+        'INPUT_DEVELOCITY-TOKEN-EXPIRY',
+        'INPUT_DEVELOCITY-ALLOW-UNTRUSTED-SERVER',
+        'DEVELOCITY_ACCESS_KEY',
+        'GRADLE_ENTERPRISE_ACCESS_KEY',
+        'GITHUB_ENV'
+    ]
+    let savedEnv: Record<string, string | undefined>
+    let stdout: jest.SpiedFunction<typeof process.stdout.write>
+
+    const output = (): string[] => stdout.mock.calls.map(call => String(call[0]).trim())
+    const sourceLines = (): string[] => output().filter(line => line.startsWith('Authenticating to Develocity'))
+
+    beforeEach(() => {
+        savedEnv = Object.fromEntries(ENV_VARS.map(name => [name, process.env[name]]))
+        ENV_VARS.forEach(name => delete process.env[name])
+        // An earlier suite calls nock.restore(), which turns HTTP interception off
+        if (!nock.isActive()) {
+            nock.activate()
+        }
+        stdout = jest.spyOn(process.stdout, 'write').mockImplementation(() => true)
+    })
+
+    afterEach(() => {
+        stdout.mockRestore()
+        nock.cleanAll()
+        for (const [name, value] of Object.entries(savedEnv)) {
+            if (value === undefined) {
+                delete process.env[name]
+            } else {
+                process.env[name] = value
+            }
+        }
+    })
+
+    it('logs nothing when no access key is configured', async () => {
+        await expect(setupToken(new DevelocityConfig())).resolves.toBeUndefined()
+
+        expect(output()).toEqual([])
+    })
+
+    it.each([
+        ['the input', 'INPUT_DEVELOCITY-ACCESS-KEY', "the 'develocity-access-key' input"],
+        ['DEVELOCITY_ACCESS_KEY', 'DEVELOCITY_ACCESS_KEY', 'the DEVELOCITY_ACCESS_KEY environment variable'],
+        [
+            'GRADLE_ENTERPRISE_ACCESS_KEY',
+            'GRADLE_ENTERPRISE_ACCESS_KEY',
+            'the GRADLE_ENTERPRISE_ACCESS_KEY environment variable'
+        ]
+    ])('names %s as the source, never the value', async (_description, envVar, expectedSource) => {
+        process.env[envVar] = 'dev=secret-access-key'
+        process.env['INPUT_DEVELOCITY-URL'] = 'https://dev'
+        nock('https://dev')
+            .post('/api/auth/token')
+            .matchHeader('authorization', 'Bearer secret-access-key')
+            .reply(200, 'short-lived-token')
+
+        await expect(setupToken(new DevelocityConfig())).resolves.toBe('short-lived-token')
+
+        expect(sourceLines()).toEqual([`Authenticating to Develocity with the access key from ${expectedSource}`])
+        expect(output().join('\n')).not.toContain('secret-access-key')
+        expect(process.env['DEVELOCITY_ACCESS_KEY']).toBe('dev=short-lived-token')
+        expect(process.env['GRADLE_ENTERPRISE_ACCESS_KEY']).toBe('dev=short-lived-token')
     })
 })
