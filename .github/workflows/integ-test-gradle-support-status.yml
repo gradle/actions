@@ -45,7 +45,7 @@ jobs:
           | "KNOWN_LATEST=\($latest.v)",
             "PREV_OLDEST=\($prev | first | .v)",
             "PREV_NEWEST=\($prev | last | .v)"
-        ' sources/src/wrapper-validation/wrapper-checksums.json)"
+        ' sources/src/verification/gradle-checksums.json)"
 
         echo "Known latest : ${KNOWN_LATEST}"
         echo "Previous major, oldest : ${PREV_OLDEST}"

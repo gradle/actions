@@ -32,11 +32,11 @@ const RELEASED = [
     '1.0'
 ]
 
-const asChecksumEntries = (versions: string[]): {version: string; checksum: string}[] =>
-    versions.map(version => ({version, checksum: ''}))
+const asChecksumEntries = (versions: string[]): {version: string; wrapperChecksum: string; distributionChecksum: string}[] =>
+    versions.map(version => ({version, wrapperChecksum: '', distributionChecksum: ''}))
 
 let releasedVersions = asChecksumEntries(RELEASED)
-jest.unstable_mockModule('../../src/wrapper-validation/wrapper-checksums.json', () => ({
+jest.unstable_mockModule('../../src/verification/gradle-checksums.json', () => ({
     get default() {
         return releasedVersions
     }
@@ -120,7 +120,7 @@ describe('supportStatusSign', () => {
 describe('bundled release data', () => {
     it('contains a final release, so the release index builds instead of failing', async () => {
         const bundled: {version: string}[] = JSON.parse(
-            fs.readFileSync(path.resolve('src/wrapper-validation/wrapper-checksums.json'), 'utf-8')
+            fs.readFileSync(path.resolve('src/verification/gradle-checksums.json'), 'utf-8')
         )
 
         const {supportStatusSign: sign} = await withReleaseData(bundled.map(entry => entry.version))

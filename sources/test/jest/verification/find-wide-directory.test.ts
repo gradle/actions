@@ -20,7 +20,7 @@ jest.unstable_mockModule('fs', () => ({
   lstatSync: (file: string) => ({isDirectory: () => file in tree})
 }))
 
-const find = await import('../../../src/wrapper-validation/find')
+const find = await import('../../../src/verification/find')
 
 test('finds wrapper jars next to a very wide directory', async () => {
   const wrapperJars = await find.findWrapperJars(root)

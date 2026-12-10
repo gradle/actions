@@ -1,7 +1,7 @@
 import * as cheerio from 'cheerio'
 import * as core from '@actions/core'
 
-import fileWrapperChecksums from './wrapper-checksums.json'
+import gradleChecksums from './gradle-checksums.json'
 import {createHttpClient, getCompressed} from '../request-context'
 
 export class WrapperChecksums {
@@ -21,8 +21,11 @@ export class WrapperChecksums {
 
 function loadKnownChecksums(): WrapperChecksums {
     const checksums = new WrapperChecksums()
-    for (const entry of fileWrapperChecksums) {
-        checksums.add(entry.version, entry.checksum)
+    for (const entry of gradleChecksums) {
+        // Some old versions were published without a wrapper checksum
+        if (entry.wrapperChecksum) {
+            checksums.add(entry.version, entry.wrapperChecksum)
+        }
     }
     return checksums
 }

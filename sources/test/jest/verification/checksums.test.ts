@@ -1,4 +1,4 @@
-import * as checksums from '../../../src/wrapper-validation/checksums'
+import * as checksums from '../../../src/verification/checksums'
 import nock from 'nock'
 import {afterEach, describe, expect, test, jest} from '@jest/globals'
 
@@ -40,6 +40,21 @@ test('has loaded hardcoded wrapper jars checksums', async () => {
       '28b330c20a9a73881dfe9702df78d4d78bf72368e8906c70080ab6932462fe9e'
     )
   ).toEqual(new Set(['6.0-rc-1', '6.0-rc-2', '6.0-rc-3', '6.0', '6.0.1']))
+})
+
+test('omits versions published without a wrapper checksum', async () => {
+  expect(checksums.KNOWN_CHECKSUMS.versions.has('4.0.2')).toBe(false)
+  for (const checksum of checksums.KNOWN_CHECKSUMS.checksums.keys()) {
+    expect(checksum).toMatch(/^[0-9a-f]{64}$/)
+  }
+})
+
+test('has a distribution checksum for every bundled version', async () => {
+  const bundled = (await import('../../../src/verification/gradle-checksums.json')).default
+  expect(bundled.length).toBeGreaterThan(checksums.KNOWN_CHECKSUMS.versions.size)
+  for (const entry of bundled) {
+    expect(entry.distributionChecksum).toMatch(/^[0-9a-f]{64}$/)
+  }
 })
 
 test('fetches wrapper jar checksums that are missing from hardcoded set', async () => {

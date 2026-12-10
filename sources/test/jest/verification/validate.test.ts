@@ -1,14 +1,14 @@
 import * as path from 'path'
 import * as fs from 'fs'
-import * as validate from '../../../src/wrapper-validation/validate'
+import * as validate from '../../../src/verification/validate'
 import {expect, test, jest} from '@jest/globals'
-import { WrapperChecksums, KNOWN_CHECKSUMS } from '../../../src/wrapper-validation/checksums'
-import { ChecksumCache } from '../../../src/wrapper-validation/cache'
+import { WrapperChecksums, KNOWN_CHECKSUMS } from '../../../src/verification/checksums'
+import { ChecksumCache } from '../../../src/verification/cache'
 import { ACTION_METADATA_DIR } from '../../../src/configuration'
 
 jest.setTimeout(30000)
 
-const baseDir = path.resolve('./test/jest/wrapper-validation')
+const baseDir = path.resolve('./test/jest/verification')
 const tmpDir = path.resolve('./test/jest/tmp')
 
 const CHECKSUM_3888 = '3888c76faa032ea8394b8a54e04ce2227ab1f4be64f65d450f8509fe112d38ce'

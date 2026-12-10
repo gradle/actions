@@ -1,7 +1,7 @@
 import * as core from '@actions/core'
 
 import {GradleVersion} from './gradle-version'
-import wrapperChecksums from './wrapper-validation/wrapper-checksums.json'
+import gradleChecksums from './verification/gradle-checksums.json'
 
 /** Minor lines behind the latest that stay unreported on the current major. */
 const MINOR_GRACE = 2
@@ -101,7 +101,7 @@ class ReleaseIndex {
     }
 }
 
-const RELEASES = new ReleaseIndex(wrapperChecksums.map(entry => entry.version))
+const RELEASES = new ReleaseIndex(gradleChecksums.map(entry => entry.version))
 
 /** The status sign shown beside a version in the build-results table, or '' when there is nothing to say. */
 export function supportStatusSign(gradleVersion: string): string {
