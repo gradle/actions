@@ -9,7 +9,7 @@ import {determineGradleVersion, findGradleExecutableOnPath} from './gradle'
 import * as gradlew from './gradlew'
 import {CacheConfig} from '../configuration'
 import {createHttpClient, getCompressed} from '../request-context'
-import {sha256File} from '../wrapper-validation/hash'
+import {hashFile} from '../wrapper-validation/hash'
 import knownGradleVersions from '../wrapper-validation/wrapper-checksums.json'
 
 const gradleVersionsBaseUrl = 'https://services.gradle.org/versions'
@@ -90,7 +90,7 @@ async function gradleReleaseNightly(): Promise<GradleVersionInfo> {
 async function gradleRelease(version: string): Promise<GradleVersionInfo> {
     const downloadUrl = distributionUrl(version)
     const checksum = KNOWN_DISTRIBUTION_CHECKSUMS.get(version) ?? (await fetchDistributionChecksum(downloadUrl))
-    if (checksum) {
+    if (checksum !== undefined) {
         return {version, downloadUrl, checksum}
     }
 
@@ -109,6 +109,7 @@ function distributionUrl(version: string): string {
 
 /**
  * Fetches the published checksum of a distribution, or undefined if no checksum is published for it.
+ * The checksum is returned as published: it is only checked when the distribution is verified.
  */
 async function fetchDistributionChecksum(downloadUrl: string): Promise<string | undefined> {
     const checksumUrl = `${downloadUrl}.sha256`
@@ -116,13 +117,46 @@ async function fetchDistributionChecksum(downloadUrl: string): Promise<string | 
     if (response.statusCode === 404) {
         return undefined
     }
-    const checksum = response.body.trim()
-    if (response.statusCode !== 200 || !/^[0-9a-f]{64}$/.test(checksum)) {
+    if (response.statusCode !== 200) {
         throw new Error(
             `Could not fetch the checksum of ${downloadUrl}: HTTP ${response.statusCode} for ${checksumUrl}`
         )
     }
-    return checksum
+    return response.body.trim().split(/\s+/)[0]
+}
+
+/** The checksum algorithms recognized, by the length of their hex digest. */
+const CHECKSUM_ALGORITHMS = new Map([
+    [64, 'sha256'],
+    [128, 'sha512']
+])
+
+interface ExpectedChecksum {
+    algorithm: string
+    digest: string
+}
+
+/**
+ * The checksum to verify a distribution against, or undefined if the published checksum is not in a recognized format.
+ * Bundled checksums are always recognized; an unrecognized one can only come from a change to the published checksums,
+ * which must not fail every build that provisions Gradle.
+ */
+function expectedChecksum(published: unknown): ExpectedChecksum | undefined {
+    if (typeof published !== 'string') {
+        return undefined
+    }
+    const digest = published.trim().toLowerCase()
+    const algorithm = /^[0-9a-f]+$/.test(digest) ? CHECKSUM_ALGORITHMS.get(digest.length) : undefined
+    return algorithm ? {algorithm, digest} : undefined
+}
+
+/** The digest of a file that does not match the expected checksum, or undefined if it matches or cannot be verified. */
+async function mismatchedDigest(file: string, expected: ExpectedChecksum | undefined): Promise<string | undefined> {
+    if (!expected) {
+        return undefined
+    }
+    const actual = await hashFile(file, expected.algorithm)
+    return actual === expected.digest ? undefined : actual
 }
 
 async function gradleVersionDeclaration(url: string): Promise<GradleVersionInfo> {
@@ -172,9 +206,12 @@ async function locateGradleAndDownloadIfRequired(versionInfo: GradleVersionInfo)
 
 export async function downloadAndCacheGradleDistribution(versionInfo: GradleVersionInfo): Promise<string> {
     const downloadPath = path.join(getProvisionDir(), `downloads/gradle-${versionInfo.version}-bin.zip`)
-    const checksum = versionInfo.checksum ?? (await fetchDistributionChecksum(versionInfo.downloadUrl))
+    const published = versionInfo.checksum ?? (await fetchDistributionChecksum(versionInfo.downloadUrl))
+    const checksum = expectedChecksum(published)
     if (!checksum) {
-        throw new Error(`No checksum is published for ${versionInfo.downloadUrl}: cannot verify the distribution`)
+        core.warning(
+            `The Gradle ${versionInfo.version} distribution will not be verified: ${published === undefined ? 'no checksum is published for it' : 'its published checksum is in an unrecognized format'}`
+        )
     }
 
     // TODO: Convert this to a class and inject config
@@ -188,14 +225,14 @@ export async function downloadAndCacheGradleDistribution(versionInfo: GradleVers
     try {
         const restoreKey = await cache.restoreCache([downloadPath], cacheKey)
         if (restoreKey) {
-            const actual = await sha256File(downloadPath)
-            if (actual === checksum) {
+            const mismatch = await mismatchedDigest(downloadPath, checksum)
+            if (mismatch === undefined) {
                 core.info(`Restored Gradle distribution ${cacheKey} from cache to ${downloadPath}`)
                 return downloadPath
             }
             // The cache entry cannot be replaced: every job using it will download the distribution instead
             core.warning(
-                `Ignoring Gradle distribution ${cacheKey} restored from cache: its checksum ${actual} does not match the expected ${checksum}`
+                `Ignoring Gradle distribution ${cacheKey} restored from cache: its checksum ${mismatch} does not match the expected ${checksum?.digest}`
             )
             fs.rmSync(downloadPath, {force: true})
         }
@@ -224,19 +261,41 @@ function getProvisionDir(): string {
 async function downloadGradleDistribution(
     versionInfo: GradleVersionInfo,
     downloadPath: string,
-    checksum: string
+    checksum: ExpectedChecksum | undefined
 ): Promise<void> {
-    await toolCache.downloadTool(versionInfo.downloadUrl, downloadPath)
-    const actual = await sha256File(downloadPath)
-    if (actual !== checksum) {
+    const downloadUrl = await downloadDistribution(versionInfo, downloadPath)
+    const mismatch = await mismatchedDigest(downloadPath, checksum)
+    if (mismatch !== undefined) {
         fs.rmSync(downloadPath, {force: true})
         throw new Error(
-            `The checksum ${actual} of ${versionInfo.downloadUrl} does not match the expected ${checksum}: the download may be corrupt or tampered with`
+            `The checksum ${mismatch} of ${downloadUrl} does not match the expected ${checksum?.digest}: the download may be corrupt or tampered with`
         )
     }
     core.info(
-        `Downloaded and verified ${versionInfo.downloadUrl} to ${downloadPath} (size ${fs.statSync(downloadPath).size})`
+        `Downloaded ${checksum ? 'and verified ' : ''}${downloadUrl} to ${downloadPath} (size ${fs.statSync(downloadPath).size})`
     )
+}
+
+/**
+ * Downloads a distribution, returning the URL it was downloaded from.
+ * If it is not found at the expected URL, it is downloaded from the URL listed for its version, should that differ.
+ */
+async function downloadDistribution(versionInfo: GradleVersionInfo, downloadPath: string): Promise<string> {
+    try {
+        await toolCache.downloadTool(versionInfo.downloadUrl, downloadPath)
+        return versionInfo.downloadUrl
+    } catch (error) {
+        if ((error as {httpStatusCode?: number}).httpStatusCode !== 404) {
+            throw error
+        }
+        const listed = await findGradleVersionDeclaration(versionInfo.version)
+        if (!listed?.downloadUrl || listed.downloadUrl === versionInfo.downloadUrl) {
+            throw error
+        }
+        core.info(`${versionInfo.downloadUrl} was not found: downloading ${listed.downloadUrl} instead`)
+        await toolCache.downloadTool(listed.downloadUrl, downloadPath)
+        return listed.downloadUrl
+    }
 }
 
 function executableFrom(installDir: string): string {
@@ -259,7 +318,7 @@ async function httpGetString(url: string): Promise<string> {
 export interface GradleVersionInfo {
     version: string
     downloadUrl: string
-    /** The SHA-256 checksum of the distribution, when known. */
+    /** The checksum of the distribution as published, when known: a SHA-256 hex digest for all versions so far. */
     checksum?: string
 }
 

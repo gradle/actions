@@ -31,6 +31,7 @@ const SERVICES = 'https://services.gradle.org'
 const tmpDir = path.resolve('./test/jest/tmp/provision')
 
 const sha256 = (content: string): string => crypto.createHash('sha256').update(content).digest('hex')
+const sha512 = (content: string): string => crypto.createHash('sha512').update(content).digest('hex')
 
 let stdout: jest.SpiedFunction<typeof process.stdout.write>
 let savedRunnerTemp: string | undefined
@@ -120,6 +121,16 @@ describe('resolveGradleVersion', () => {
         await expect(resolveGradleVersion('99.0')).rejects.toThrow(/Could not fetch the checksum .* HTTP 500/)
     })
 
+    test('confirms an unknown version by a published checksum in an unrecognized format', async () => {
+        nock(SERVICES).get('/distributions/gradle-99.0-bin.zip.sha256').reply(200, 'checksum-in-a-new-format  gradle-99.0-bin.zip\n')
+
+        expect(await resolveGradleVersion('99.0')).toEqual({
+            version: '99.0',
+            downloadUrl: `${SERVICES}/distributions/gradle-99.0-bin.zip`,
+            checksum: 'checksum-in-a-new-format'
+        })
+    })
+
     test('resolves the current version, with its checksum', async () => {
         const current = {version: '99.0', downloadUrl: `${SERVICES}/distributions/gradle-99.0-bin.zip`, checksum: 'd'.repeat(64)}
         nock(SERVICES).get('/versions/current').reply(200, current)
@@ -196,6 +207,73 @@ describe('downloadAndCacheGradleDistribution', () => {
             false
         )
         expect(mockSaveCache).not.toHaveBeenCalled()
+    })
+
+    test('verifies a SHA-512 checksum', async () => {
+        downloadsContent('a tampered Gradle distribution')
+
+        await expect(downloadAndCacheGradleDistribution({...versionInfo, checksum: sha512(DISTRIBUTION)})).rejects.toThrow(
+            /does not match the expected/
+        )
+
+        downloadsContent(DISTRIBUTION)
+        const downloadPath = await downloadAndCacheGradleDistribution({...versionInfo, checksum: sha512(DISTRIBUTION)})
+        expect(fs.readFileSync(downloadPath, 'utf8')).toBe(DISTRIBUTION)
+    })
+
+    test('uses a distribution unverified when its checksum is in an unrecognized format', async () => {
+        downloadsContent('any content')
+
+        const downloadPath = await downloadAndCacheGradleDistribution({...versionInfo, checksum: 'checksum-in-a-new-format'})
+
+        expect(fs.readFileSync(downloadPath, 'utf8')).toBe('any content')
+        expect(loggedOutput()).toMatch(
+            /::warning::The Gradle 99.0 distribution will not be verified: its published checksum is in an unrecognized format/
+        )
+    })
+
+    test('uses a distribution unverified when no checksum is published for it', async () => {
+        nock(SERVICES).get('/distributions/gradle-99.0-bin.zip.sha256').reply(404)
+        downloadsContent('any content')
+
+        const downloadPath = await downloadAndCacheGradleDistribution({...versionInfo, checksum: undefined})
+
+        expect(fs.readFileSync(downloadPath, 'utf8')).toBe('any content')
+        expect(loggedOutput()).toMatch(/::warning::The Gradle 99.0 distribution will not be verified: no checksum is published/)
+    })
+
+    test('downloads from the URL listed for the version when the distribution is not at the expected URL', async () => {
+        const listedUrl = 'https://example.com/gradle-99.0-bin.zip'
+        nock(SERVICES)
+            .get('/versions/all')
+            .reply(200, [{version: '99.0', downloadUrl: listedUrl, checksum: versionInfo.checksum}])
+        mockDownloadTool.mockImplementation(async (url, dest) => {
+            if (url !== listedUrl) {
+                throw Object.assign(new Error('Unexpected HTTP response: 404'), {httpStatusCode: 404})
+            }
+            fs.mkdirSync(path.dirname(dest), {recursive: true})
+            fs.writeFileSync(dest, DISTRIBUTION)
+            return dest
+        })
+
+        const downloadPath = await downloadAndCacheGradleDistribution(versionInfo)
+
+        expect(fs.readFileSync(downloadPath, 'utf8')).toBe(DISTRIBUTION)
+        expect(mockDownloadTool.mock.calls.map(call => call[0])).toEqual([versionInfo.downloadUrl, listedUrl])
+    })
+
+    test('fails when the distribution is not found at the URL listed for the version either', async () => {
+        nock(SERVICES).get('/versions/all').reply(200, [{version: '99.0', downloadUrl: versionInfo.downloadUrl}])
+        mockDownloadTool.mockRejectedValue(Object.assign(new Error('Unexpected HTTP response: 404'), {httpStatusCode: 404}))
+
+        await expect(downloadAndCacheGradleDistribution(versionInfo)).rejects.toThrow('Unexpected HTTP response: 404')
+        expect(mockDownloadTool).toHaveBeenCalledTimes(1)
+    })
+
+    test('does not look for another URL when a download fails for another reason', async () => {
+        mockDownloadTool.mockRejectedValue(Object.assign(new Error('Unexpected HTTP response: 500'), {httpStatusCode: 500}))
+
+        await expect(downloadAndCacheGradleDistribution(versionInfo)).rejects.toThrow('Unexpected HTTP response: 500')
     })
 
     test('fetches the checksum when it is not known', async () => {

@@ -79,6 +79,7 @@ The `gradle-version` parameter can be set to any valid Gradle version.
 
 Each Gradle distribution is verified against its SHA-256 checksum before use, whether it is downloaded or restored from the cache.
 The checksums of the Gradle versions released before the action are bundled with it; for later versions and nightlies, the checksum published on services.gradle.org is used.
+If no checksum is published for a distribution, or it is in a format the action does not recognize, the distribution is used unverified, with a warning.
 
 Moreover, you can use the following aliases:
 
