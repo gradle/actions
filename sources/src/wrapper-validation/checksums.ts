@@ -3,8 +3,10 @@ import * as core from '@actions/core'
 import * as httpm from '@actions/http-client'
 
 import fileWrapperChecksums from './wrapper-checksums.json'
+import {contextHeaders, createHttpClient} from '../request-context'
 
-const httpc = new httpm.HttpClient('gradle/wrapper-validation-action', undefined, {allowRetries: true, maxRetries: 3})
+/** Fetches the text at a URL, failing unless it is served with status 200. */
+type TextFetcher = (url: string) => Promise<string>
 
 export class WrapperChecksums {
     checksums = new Map<string, Set<string>>()
@@ -63,17 +65,28 @@ export interface FetchedChecksums {
  *
  * The list of all versions provides the wrapper checksum of each version, so a single download is required.
  * Fails if that list cannot be fetched: no wrapper can be declared invalid without it.
+ *
+ * The Gradle versions of the unvalidated wrappers, as declared by their wrapper properties, are sent with each request
+ * so that the reason for the download can be seen by services.gradle.org.
  */
 export async function fetchUnknownChecksums(
     allowSnapshots: boolean,
-    knownChecksums: WrapperChecksums
+    knownChecksums: WrapperChecksums,
+    unvalidatedWrapperVersions: string[] = []
 ): Promise<FetchedChecksums> {
+    const httpc = createHttpClient('wrapper-validation', {allowRetries: true, maxRetries: 3})
+    const headers = contextHeaders({
+        gradle: unvalidatedWrapperVersions.length > 0 ? [...new Set(unvalidatedWrapperVersions)].join(',') : undefined,
+        snapshots: allowSnapshots
+    })
+    const fetchText: TextFetcher = async url => httpGetText(httpc, headers, url)
+
     const result: FetchedChecksums = {checksums: new WrapperChecksums(), failedDownloads: 0}
     const isUnknown = (version: string): boolean =>
         !knownChecksums.versions.has(version) && !result.checksums.versions.has(version)
 
     const versionsUrl = 'https://services.gradle.org/versions/all'
-    const unknown = (await httpGetJsonArray(versionsUrl))
+    const unknown = (await httpGetJsonArray(fetchText, versionsUrl))
         .filter(isVersionEntry)
         .filter(entry => allowSnapshots || !entry.snapshot)
         .filter(entry => isUnknown(entry.version))
@@ -83,7 +96,7 @@ export async function fetchUnknownChecksums(
     core.info(`Fetched the wrapper checksums of ${unknown.length} Gradle versions from ${versionsUrl}`)
 
     if (allowSnapshots) {
-        await fetchDistributionSnapshotChecksums(result, isUnknown)
+        await fetchDistributionSnapshotChecksums(fetchText, result, isUnknown)
     }
     return result
 }
@@ -93,12 +106,13 @@ export async function fetchUnknownChecksums(
  * These are only available as one file per distribution.
  */
 async function fetchDistributionSnapshotChecksums(
+    fetchText: TextFetcher,
     result: FetchedChecksums,
     isUnknown: (version: string) => boolean
 ): Promise<void> {
     let checksumUrls: [string, string][]
     try {
-        checksumUrls = await distributionSnapshotChecksumUrls()
+        checksumUrls = await distributionSnapshotChecksumUrls(fetchText)
     } catch (error) {
         result.failedDownloads++
         core.warning(`Could not list the snapshot distributions of Gradle: ${error}`)
@@ -113,7 +127,7 @@ async function fetchDistributionSnapshotChecksums(
         await Promise.all(
             batch.map(async ([version, url]) => {
                 try {
-                    const checksum = (await httpGetText(url)).trim()
+                    const checksum = (await fetchText(url)).trim()
                     if (!/^[0-9a-f]{64}$/.test(checksum)) {
                         throw new Error(`Response from ${url} is not a SHA-256 checksum`)
                     }
@@ -129,21 +143,25 @@ async function fetchDistributionSnapshotChecksums(
     }
 }
 
-async function httpGetJsonArray(url: string): Promise<unknown[]> {
-    const json = JSON.parse(await httpGetText(url))
+async function httpGetJsonArray(fetchText: TextFetcher, url: string): Promise<unknown[]> {
+    const json = JSON.parse(await fetchText(url))
     if (!Array.isArray(json)) {
         throw new Error(`Expected a JSON array from ${url}`)
     }
     return json
 }
 
-async function httpGetText(url: string): Promise<string> {
+async function httpGetText(
+    httpc: httpm.HttpClient,
+    headers: ReturnType<typeof contextHeaders>,
+    url: string
+): Promise<string> {
     const maxAttempts = 4
     for (let attempt = 1; ; attempt++) {
         let response: httpm.HttpClientResponse
         let body: string
         try {
-            response = await httpc.get(url)
+            response = await httpc.get(url, headers)
             body = await response.readBody()
         } catch (error) {
             if (attempt === maxAttempts) {
@@ -159,9 +177,9 @@ async function httpGetText(url: string): Promise<string> {
     }
 }
 
-async function distributionSnapshotChecksumUrls(): Promise<[string, string][]> {
+async function distributionSnapshotChecksumUrls(fetchText: TextFetcher): Promise<[string, string][]> {
     // Load the index page of the distribution snapshot repository into cheerio
-    const indexPage = await httpGetText('https://services.gradle.org/distributions-snapshots/')
+    const indexPage = await fetchText('https://services.gradle.org/distributions-snapshots/')
     const $ = cheerio.load(indexPage)
 
     // Find all links ending with '-wrapper.jar.sha256'

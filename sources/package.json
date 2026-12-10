@@ -1,6 +1,6 @@
 {
   "name": "gradle-actions",
-  "version": "1.0.0",
+  "version": "6.4.2-dev",
   "private": true,
   "type": "module",
   "description": "Execute Gradle Build",

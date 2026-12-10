@@ -1,7 +1,6 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import * as httpm from '@actions/http-client'
 import * as core from '@actions/core'
 import * as cache from '@actions/cache'
 import * as toolCache from '@actions/tool-cache'
@@ -9,6 +8,7 @@ import * as toolCache from '@actions/tool-cache'
 import {determineGradleVersion, findGradleExecutableOnPath} from './gradle'
 import * as gradlew from './gradlew'
 import {CacheConfig} from '../configuration'
+import {contextHeaders, createHttpClient} from '../request-context'
 
 const gradleVersionsBaseUrl = 'https://services.gradle.org/versions'
 
@@ -83,11 +83,12 @@ async function gradleRelease(version: string): Promise<GradleVersionInfo> {
 }
 
 async function gradleVersionDeclaration(url: string): Promise<GradleVersionInfo> {
-    return await httpGetGradleVersion(url)
+    // The URL ends with the kind of version requested, e.g. 'current' or 'release-candidate'
+    return await httpGetGradleVersion(url, url.substring(url.lastIndexOf('/') + 1))
 }
 
 async function findGradleVersionDeclaration(version: string): Promise<GradleVersionInfo | undefined> {
-    const gradleVersions = await httpGetGradleVersions(`${gradleVersionsBaseUrl}/all`)
+    const gradleVersions = await httpGetGradleVersions(`${gradleVersionsBaseUrl}/all`, 'exact')
     return gradleVersions.find((entry: GradleVersionInfo) => {
         return entry.version === version
     })
@@ -175,17 +176,20 @@ function executableFrom(installDir: string): string {
     return path.join(installDir, 'bin', `${gradlew.installScriptFilename()}`)
 }
 
-async function httpGetGradleVersion(url: string): Promise<GradleVersionInfo> {
-    return JSON.parse(await httpGetString(url))
+async function httpGetGradleVersion(url: string, requested: string): Promise<GradleVersionInfo> {
+    return JSON.parse(await httpGetString(url, requested))
 }
 
-async function httpGetGradleVersions(url: string): Promise<GradleVersionInfo[]> {
-    return JSON.parse(await httpGetString(url))
+async function httpGetGradleVersions(url: string, requested: string): Promise<GradleVersionInfo[]> {
+    return JSON.parse(await httpGetString(url, requested))
 }
 
-async function httpGetString(url: string): Promise<string> {
-    const httpClient = new httpm.HttpClient('gradle/actions')
-    const response = await httpClient.get(url)
+/**
+ * @param requested the kind of Gradle version being looked up: 'exact', 'current', 'release-candidate', 'nightly' or 'release-nightly'
+ */
+async function httpGetString(url: string, requested: string): Promise<string> {
+    const httpClient = createHttpClient('gradle-version-lookup')
+    const response = await httpClient.get(url, contextHeaders({requested}))
     return response.readBody()
 }
 
