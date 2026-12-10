@@ -1,6 +1,17 @@
-import {afterEach, beforeEach, describe, expect, test} from '@jest/globals'
+import * as zlib from 'zlib'
+import nock from 'nock'
+import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, test} from '@jest/globals'
 
-import {ACTIONS_VERSION, CONTEXT_HEADER, contextHeaders, refStyle, serverType, userAgent} from '../../src/request-context'
+import {
+    ACTIONS_VERSION,
+    CONTEXT_HEADER,
+    contextHeaders,
+    createHttpClient,
+    getCompressed,
+    refStyle,
+    serverType,
+    userAgent
+} from '../../src/request-context'
 
 const ENV_VARS = ['GRADLE_ACTION_ID', 'GITHUB_ACTION_REF', 'RUNNER_ENVIRONMENT', 'GITHUB_SERVER_URL', 'RUNNER_OS', 'RUNNER_ARCH']
 const savedEnv: Record<string, string | undefined> = {}
@@ -83,5 +94,53 @@ describe('serverType', () => {
         ['https://github.example.com', 'ghes']
     ])('classifies %s as %s', (url, expected) => {
         expect(serverType(url)).toBe(expected)
+    })
+})
+
+describe('getCompressed', () => {
+    const SERVICES = 'https://services.gradle.org'
+    const BODY = JSON.stringify([{version: '9.9.3', wrapperChecksum: 'a'.repeat(64)}])
+
+    beforeAll(() => {
+        if (!nock.isActive()) nock.activate()
+        nock.disableNetConnect()
+    })
+
+    afterEach(() => {
+        nock.cleanAll()
+    })
+
+    afterAll(() => {
+        nock.enableNetConnect()
+        nock.restore()
+    })
+
+    test('asks for gzip and decompresses a gzip response', async () => {
+        const scope = nock(SERVICES, {reqheaders: {'accept-encoding': 'gzip', 'x-other': 'kept'}})
+            .get('/versions/all')
+            .reply(200, zlib.gzipSync(BODY), {'Content-Encoding': 'gzip'})
+
+        const response = await getCompressed(createHttpClient('wrapper-validation'), `${SERVICES}/versions/all`, {
+            'x-other': 'kept'
+        })
+
+        expect(response).toEqual({statusCode: 200, body: BODY})
+        expect(scope.isDone()).toBe(true)
+    })
+
+    test('reads a response the server did not compress', async () => {
+        nock(SERVICES).get('/versions/all').reply(200, BODY)
+
+        const response = await getCompressed(createHttpClient('wrapper-validation'), `${SERVICES}/versions/all`)
+
+        expect(response).toEqual({statusCode: 200, body: BODY})
+    })
+
+    test('fails on a corrupt gzip response', async () => {
+        nock(SERVICES).get('/versions/all').reply(200, 'not gzip', {'Content-Encoding': 'gzip'})
+
+        await expect(
+            getCompressed(createHttpClient('wrapper-validation'), `${SERVICES}/versions/all`)
+        ).rejects.toThrow()
     })
 })

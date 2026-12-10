@@ -3,7 +3,7 @@ import * as core from '@actions/core'
 import * as httpm from '@actions/http-client'
 
 import fileWrapperChecksums from './wrapper-checksums.json'
-import {contextHeaders, createHttpClient} from '../request-context'
+import {contextHeaders, createHttpClient, getCompressed} from '../request-context'
 
 /** Fetches the text at a URL, failing unless it is served with status 200. */
 type TextFetcher = (url: string) => Promise<string>
@@ -158,22 +158,20 @@ async function httpGetText(
 ): Promise<string> {
     const maxAttempts = 4
     for (let attempt = 1; ; attempt++) {
-        let response: httpm.HttpClientResponse
-        let body: string
+        let response: Awaited<ReturnType<typeof getCompressed>>
         try {
-            response = await httpc.get(url, headers)
-            body = await response.readBody()
+            response = await getCompressed(httpc, url, headers)
         } catch (error) {
             if (attempt === maxAttempts) {
                 throw error
             }
             continue
         }
-        if (response.message.statusCode !== 200) {
+        if (response.statusCode !== 200) {
             // The body is an error page, not the requested content. Transient statuses were already retried.
-            throw new Error(`HTTP ${response.message.statusCode} for ${url}`)
+            throw new Error(`HTTP ${response.statusCode} for ${url}`)
         }
-        return body
+        return response.body
     }
 }
 

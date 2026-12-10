@@ -310,6 +310,7 @@ describe('identifying the request', () => {
         const scope = nock(SERVICES, {
             reqheaders: {
                 'user-agent': /^gradle\/actions\/setup-gradle@v\d+\.\d+\.\d+\S* \(wrapper-validation\)$/,
+                'accept-encoding': 'gzip',
                 'gradle-actions-context':
                     'ref=major; runner=github-hosted; server=github.com; os=linux; arch=x64; gradle=unknown,9.9.3; snapshots=false'
             }

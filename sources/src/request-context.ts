@@ -1,5 +1,6 @@
 import * as httpm from '@actions/http-client'
 import type {OutgoingHttpHeaders} from 'http'
+import * as zlib from 'zlib'
 
 import {getActionId} from './configuration'
 import packageJson from '../package.json'
@@ -26,6 +27,23 @@ export function createHttpClient(
     options?: ConstructorParameters<typeof httpm.HttpClient>[2]
 ): httpm.HttpClient {
     return new httpm.HttpClient(userAgent(purpose), undefined, options)
+}
+
+/**
+ * Gets a URL, asking for the response to be gzip-compressed: services.gradle.org compresses
+ * its version listings around 8 times, and its snapshot listing over 30 times.
+ * The HTTP client does not decompress responses, so a gzip-encoded body is decompressed here.
+ */
+export async function getCompressed(
+    httpc: httpm.HttpClient,
+    url: string,
+    headers: OutgoingHttpHeaders = {}
+): Promise<{statusCode: number | undefined; body: string}> {
+    const response = await httpc.get(url, {...headers, 'accept-encoding': 'gzip'})
+    const buffer = await response.readBodyBuffer!()
+    const encoding = `${response.message.headers['content-encoding'] ?? ''}`.trim().toLowerCase()
+    const body = encoding === 'gzip' ? zlib.gunzipSync(buffer) : buffer
+    return {statusCode: response.message.statusCode, body: body.toString('utf8')}
 }
 
 /**
