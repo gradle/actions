@@ -1,5 +1,13 @@
 [
   {
+    "version": "8.14.9",
+    "checksum": "ad16bca46cb71bb5887c546860d93992aeee35c1fdaf4a242b0a612375d937e0"
+  },
+  {
+    "version": "9.9.4",
+    "checksum": "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
+  },
+  {
     "version": "9.9.3",
     "checksum": "621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
   },
