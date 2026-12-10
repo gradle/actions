@@ -24,7 +24,7 @@ jest.unstable_mockModule('@actions/tool-cache', () => ({
 
 const {resolveGradleVersion, downloadAndCacheGradleDistribution} = await import('../../src/execution/provision')
 const knownVersions: {version: string; distributionChecksum: string}[] = (
-    await import('../../src/wrapper-validation/wrapper-checksums.json')
+    await import('../../src/verification/gradle-checksums.json')
 ).default
 
 const SERVICES = 'https://services.gradle.org'

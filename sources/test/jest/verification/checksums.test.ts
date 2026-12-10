@@ -1,4 +1,4 @@
-import * as checksums from '../../../src/wrapper-validation/checksums'
+import * as checksums from '../../../src/verification/checksums'
 import nock from 'nock'
 import {afterEach, describe, expect, test, jest} from '@jest/globals'
 
@@ -50,7 +50,7 @@ test('omits versions published without a wrapper checksum', async () => {
 })
 
 test('has a distribution checksum for every bundled version', async () => {
-  const bundled = (await import('../../../src/wrapper-validation/wrapper-checksums.json')).default
+  const bundled = (await import('../../../src/verification/gradle-checksums.json')).default
   expect(bundled.length).toBeGreaterThan(checksums.KNOWN_CHECKSUMS.versions.size)
   for (const entry of bundled) {
     expect(entry.distributionChecksum).toMatch(/^[0-9a-f]{64}$/)

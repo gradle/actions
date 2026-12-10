@@ -9,15 +9,13 @@ import {determineGradleVersion, findGradleExecutableOnPath} from './gradle'
 import * as gradlew from './gradlew'
 import {CacheConfig} from '../configuration'
 import {createHttpClient, getCompressed} from '../request-context'
-import {sha256File} from '../wrapper-validation/hash'
-import knownGradleVersions from '../wrapper-validation/wrapper-checksums.json'
+import {sha256File} from '../verification/hash'
+import gradleChecksums from '../verification/gradle-checksums.json'
 
 const gradleVersionsBaseUrl = 'https://services.gradle.org/versions'
 
 /** The checksums of the distributions of the Gradle versions known when this action was built. */
-const KNOWN_DISTRIBUTION_CHECKSUMS = new Map(
-    knownGradleVersions.map(entry => [entry.version, entry.distributionChecksum])
-)
+const KNOWN_DISTRIBUTION_CHECKSUMS = new Map(gradleChecksums.map(entry => [entry.version, entry.distributionChecksum]))
 
 /**
  * Install any configured version of Gradle, adding the executable to the PATH.

@@ -1,5 +1,5 @@
 /*
- * Updates the `wrapper-checksums.json` file
+ * Updates the `gradle-checksums.json` file
  *
  * This is intended to be executed by the GitHub workflow, but can also be run
  * manually.
@@ -67,8 +67,8 @@ async function main() {
     '..',
     'sources',
     'src',
-    'wrapper-validation',
-    'wrapper-checksums.json'
+    'verification',
+    'gradle-checksums.json'
   )
   console.info(`Writing checksums file to ${jsonPath}`)
   // Write pretty-printed JSON (and add trailing line break)

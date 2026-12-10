@@ -1,4 +1,4 @@
-name: 'Update Wrapper checksums file'
+name: 'Update Gradle checksums file'
 
 on:
   # Run weekly (at arbitrary time)
@@ -43,16 +43,16 @@ jobs:
       - name: Create or update pull request
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
-          branch: bot/wrapper-checksums-update
+          branch: bot/gradle-checksums-update
           author: bot-githubaction <bot-githubaction@gradle.com>
           committer: bot-githubaction <bot-githubaction@gradle.com>
-          commit-message: Update known wrapper checksums
-          title: Update known wrapper checksums
+          commit-message: Update known Gradle checksums
+          title: Update known Gradle checksums
           # Note: Unfortunately this action cannot trigger the regular workflows for the PR automatically, see
           # https://github.com/peter-evans/create-pull-request/blob/main/docs/concepts-guidelines.md#triggering-further-workflow-runs
           # Therefore suggest below to close and then reopen the PR
           body: |
-            Automatically generated pull request to update the known wrapper checksums.
+            Automatically generated pull request to update the known Gradle checksums.
 
             In case of conflicts, manually run the workflow from the [Actions tab](https://github.com/gradle/actions/actions/workflows/update-checksums-file.yml), the changes will then be force-pushed onto this pull request branch.
             Do not manually update the pull request branch; those changes might get overwritten.

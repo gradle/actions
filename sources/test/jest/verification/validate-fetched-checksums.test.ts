@@ -4,8 +4,8 @@ import * as path from 'path'
 import nock from 'nock'
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test} from '@jest/globals'
 
-import * as validate from '../../../src/wrapper-validation/validate'
-import {WrapperChecksums} from '../../../src/wrapper-validation/checksums'
+import * as validate from '../../../src/verification/validate'
+import {WrapperChecksums} from '../../../src/verification/checksums'
 
 const SERVICES = 'https://services.gradle.org'
 const tmpDir = path.resolve('./test/jest/tmp/wrapper-validation-fetched-checksums')

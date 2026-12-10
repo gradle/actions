@@ -8,7 +8,7 @@ import {BuildResult} from '../../src/build-results'
 // check that its output reaches the table. '8.0' is the sole release so the tables below, all of
 // which build with Gradle 8.0, render without a status sign.
 let releasedVersions = [{version: '8.0', wrapperChecksum: '', distributionChecksum: ''}]
-jest.unstable_mockModule('../../src/wrapper-validation/wrapper-checksums.json', () => ({
+jest.unstable_mockModule('../../src/verification/gradle-checksums.json', () => ({
     get default() {
         return releasedVersions
     }

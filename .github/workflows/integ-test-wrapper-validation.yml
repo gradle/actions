@@ -94,7 +94,7 @@ jobs:
         # below to not accidentally inject code into shell script or break its syntax
         VALIDATION_FAILED: ${{ steps.action-test.outcome == 'failure' }}
         FAILED_WRAPPERS: ${{ steps.action-test.outputs.failed-wrapper }}
-        FAILED_WRAPPERS_MATCHES: ${{ steps.action-test.outputs.failed-wrapper == 'sources/test/jest/wrapper-validation/data/invalid/gradle-wrapper.jar|sources/test/jest/wrapper-validation/data/invalid/gradlе-wrapper.jar' }}
+        FAILED_WRAPPERS_MATCHES: ${{ steps.action-test.outputs.failed-wrapper == 'sources/test/jest/verification/data/invalid/gradle-wrapper.jar|sources/test/jest/verification/data/invalid/gradlе-wrapper.jar' }}
       shell: bash
       run: |
         if [ "$VALIDATION_FAILED" != "true" ] ; then
