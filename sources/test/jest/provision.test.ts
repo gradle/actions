@@ -31,7 +31,6 @@ const SERVICES = 'https://services.gradle.org'
 const tmpDir = path.resolve('./test/jest/tmp/provision')
 
 const sha256 = (content: string): string => crypto.createHash('sha256').update(content).digest('hex')
-const sha512 = (content: string): string => crypto.createHash('sha512').update(content).digest('hex')
 
 let stdout: jest.SpiedFunction<typeof process.stdout.write>
 let savedRunnerTemp: string | undefined
@@ -121,7 +120,7 @@ describe('resolveGradleVersion', () => {
         await expect(resolveGradleVersion('99.0')).rejects.toThrow(/Could not fetch the checksum .* HTTP 500/)
     })
 
-    test('confirms an unknown version by a published checksum in an unrecognized format', async () => {
+    test('confirms an unknown version by a published checksum that is not a SHA-256 checksum', async () => {
         nock(SERVICES).get('/distributions/gradle-99.0-bin.zip.sha256').reply(200, 'checksum-in-a-new-format  gradle-99.0-bin.zip\n')
 
         expect(await resolveGradleVersion('99.0')).toEqual({
@@ -209,26 +208,14 @@ describe('downloadAndCacheGradleDistribution', () => {
         expect(mockSaveCache).not.toHaveBeenCalled()
     })
 
-    test('verifies a SHA-512 checksum', async () => {
-        downloadsContent('a tampered Gradle distribution')
-
-        await expect(downloadAndCacheGradleDistribution({...versionInfo, checksum: sha512(DISTRIBUTION)})).rejects.toThrow(
-            /does not match the expected/
-        )
-
-        downloadsContent(DISTRIBUTION)
-        const downloadPath = await downloadAndCacheGradleDistribution({...versionInfo, checksum: sha512(DISTRIBUTION)})
-        expect(fs.readFileSync(downloadPath, 'utf8')).toBe(DISTRIBUTION)
-    })
-
-    test('uses a distribution unverified when its checksum is in an unrecognized format', async () => {
+    test('uses a distribution unverified when its published checksum is not a SHA-256 checksum', async () => {
         downloadsContent('any content')
 
         const downloadPath = await downloadAndCacheGradleDistribution({...versionInfo, checksum: 'checksum-in-a-new-format'})
 
         expect(fs.readFileSync(downloadPath, 'utf8')).toBe('any content')
         expect(loggedOutput()).toMatch(
-            /::warning::The Gradle 99.0 distribution will not be verified: its published checksum is in an unrecognized format/
+            /::warning::The Gradle 99.0 distribution will not be verified: its published checksum is not a SHA-256 checksum/
         )
     })
 

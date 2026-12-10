@@ -9,7 +9,7 @@ import {determineGradleVersion, findGradleExecutableOnPath} from './gradle'
 import * as gradlew from './gradlew'
 import {CacheConfig} from '../configuration'
 import {createHttpClient, getCompressed} from '../request-context'
-import {hashFile} from '../wrapper-validation/hash'
+import {sha256File} from '../wrapper-validation/hash'
 import knownGradleVersions from '../wrapper-validation/wrapper-checksums.json'
 
 const gradleVersionsBaseUrl = 'https://services.gradle.org/versions'
@@ -125,38 +125,26 @@ async function fetchDistributionChecksum(downloadUrl: string): Promise<string | 
     return response.body.trim().split(/\s+/)[0]
 }
 
-/** The checksum algorithms recognized, by the length of their hex digest. */
-const CHECKSUM_ALGORITHMS = new Map([
-    [64, 'sha256'],
-    [128, 'sha512']
-])
-
-interface ExpectedChecksum {
-    algorithm: string
-    digest: string
-}
-
 /**
- * The checksum to verify a distribution against, or undefined if the published checksum is not in a recognized format.
- * Bundled checksums are always recognized; an unrecognized one can only come from a change to the published checksums,
+ * The SHA-256 checksum to verify a distribution against, or undefined if the published checksum is not a SHA-256 hex digest.
+ * Bundled checksums always are; any other can only come from a change to the published checksums,
  * which must not fail every build that provisions Gradle.
  */
-function expectedChecksum(published: unknown): ExpectedChecksum | undefined {
+function expectedChecksum(published: unknown): string | undefined {
     if (typeof published !== 'string') {
         return undefined
     }
-    const digest = published.trim().toLowerCase()
-    const algorithm = /^[0-9a-f]+$/.test(digest) ? CHECKSUM_ALGORITHMS.get(digest.length) : undefined
-    return algorithm ? {algorithm, digest} : undefined
+    const checksum = published.trim().toLowerCase()
+    return /^[0-9a-f]{64}$/.test(checksum) ? checksum : undefined
 }
 
-/** The digest of a file that does not match the expected checksum, or undefined if it matches or cannot be verified. */
-async function mismatchedDigest(file: string, expected: ExpectedChecksum | undefined): Promise<string | undefined> {
+/** The SHA-256 checksum of a file that does not match the expected checksum, or undefined if it matches or cannot be verified. */
+async function mismatchedChecksum(file: string, expected: string | undefined): Promise<string | undefined> {
     if (!expected) {
         return undefined
     }
-    const actual = await hashFile(file, expected.algorithm)
-    return actual === expected.digest ? undefined : actual
+    const actual = await sha256File(file)
+    return actual === expected ? undefined : actual
 }
 
 async function gradleVersionDeclaration(url: string): Promise<GradleVersionInfo> {
@@ -210,7 +198,7 @@ export async function downloadAndCacheGradleDistribution(versionInfo: GradleVers
     const checksum = expectedChecksum(published)
     if (!checksum) {
         core.warning(
-            `The Gradle ${versionInfo.version} distribution will not be verified: ${published === undefined ? 'no checksum is published for it' : 'its published checksum is in an unrecognized format'}`
+            `The Gradle ${versionInfo.version} distribution will not be verified: ${published === undefined ? 'no checksum is published for it' : 'its published checksum is not a SHA-256 checksum'}`
         )
     }
 
@@ -225,14 +213,14 @@ export async function downloadAndCacheGradleDistribution(versionInfo: GradleVers
     try {
         const restoreKey = await cache.restoreCache([downloadPath], cacheKey)
         if (restoreKey) {
-            const mismatch = await mismatchedDigest(downloadPath, checksum)
+            const mismatch = await mismatchedChecksum(downloadPath, checksum)
             if (mismatch === undefined) {
                 core.info(`Restored Gradle distribution ${cacheKey} from cache to ${downloadPath}`)
                 return downloadPath
             }
             // The cache entry cannot be replaced: every job using it will download the distribution instead
             core.warning(
-                `Ignoring Gradle distribution ${cacheKey} restored from cache: its checksum ${mismatch} does not match the expected ${checksum?.digest}`
+                `Ignoring Gradle distribution ${cacheKey} restored from cache: its checksum ${mismatch} does not match the expected ${checksum}`
             )
             fs.rmSync(downloadPath, {force: true})
         }
@@ -261,14 +249,14 @@ function getProvisionDir(): string {
 async function downloadGradleDistribution(
     versionInfo: GradleVersionInfo,
     downloadPath: string,
-    checksum: ExpectedChecksum | undefined
+    checksum: string | undefined
 ): Promise<void> {
     const downloadUrl = await downloadDistribution(versionInfo, downloadPath)
-    const mismatch = await mismatchedDigest(downloadPath, checksum)
+    const mismatch = await mismatchedChecksum(downloadPath, checksum)
     if (mismatch !== undefined) {
         fs.rmSync(downloadPath, {force: true})
         throw new Error(
-            `The checksum ${mismatch} of ${downloadUrl} does not match the expected ${checksum?.digest}: the download may be corrupt or tampered with`
+            `The checksum ${mismatch} of ${downloadUrl} does not match the expected ${checksum}: the download may be corrupt or tampered with`
         )
     }
     core.info(
