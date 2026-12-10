@@ -2,6 +2,7 @@ import * as core from '@actions/core'
 import * as httpm from '@actions/http-client'
 import {DevelocityAccessKey, DevelocityAccessKeySource, DevelocityConfig} from '../configuration'
 import {recordDeprecation} from '../deprecation-collector'
+import {createHttpClient} from '../request-context'
 
 /** Overrides for tests: the delay between exchange retries, and the OIDC token request timeout. */
 export interface TokenRequestOptions {
@@ -207,7 +208,7 @@ class ShortLivedTokenClient {
 
     constructor(develocityAllowUntrustedServer: boolean | undefined, retryInterval = 1000) {
         this.retryInterval = retryInterval
-        this.httpc = new httpm.HttpClient('gradle/actions/setup-gradle', undefined, {
+        this.httpc = createHttpClient('develocity-token', {
             ignoreSslError: develocityAllowUntrustedServer
         })
     }

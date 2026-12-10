@@ -1,7 +1,6 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import * as httpm from '@actions/http-client'
 import * as core from '@actions/core'
 import * as cache from '@actions/cache'
 import * as toolCache from '@actions/tool-cache'
@@ -9,6 +8,7 @@ import * as toolCache from '@actions/tool-cache'
 import {determineGradleVersion, findGradleExecutableOnPath} from './gradle'
 import * as gradlew from './gradlew'
 import {CacheConfig} from '../configuration'
+import {createHttpClient, getCompressed} from '../request-context'
 
 const gradleVersionsBaseUrl = 'https://services.gradle.org/versions'
 
@@ -184,9 +184,8 @@ async function httpGetGradleVersions(url: string): Promise<GradleVersionInfo[]> 
 }
 
 async function httpGetString(url: string): Promise<string> {
-    const httpClient = new httpm.HttpClient('gradle/actions')
-    const response = await httpClient.get(url)
-    return response.readBody()
+    const response = await getCompressed(createHttpClient('gradle-version-lookup'), url)
+    return response.body
 }
 
 interface GradleVersionInfo {

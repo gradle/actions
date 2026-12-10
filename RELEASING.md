@@ -22,8 +22,11 @@
 >
 > Drafts are exempt: a draft release, and its tag, can still be edited or deleted freely.
 
+- Set the release version in `sources/package.json`. The actions send it in the user agent of their requests, so it must be correct in the released `dist`.
+  - From CLI: `cd sources && npm version 6.2.0 --no-git-tag-version && cd ..`, then commit `Set version to 6.2.0` and push to `main`.
+  - Wait for the `[bot] Update dist directory` commit that follows, and check that it is green.
 - Create and push the tag for the release **before** drafting it. The tag should have the format `v6.2.0`
-  - Your HEAD must point at the commit to be released.
+  - Your HEAD must point at the commit to be released: the `[bot] Update dist directory` commit built from the version change.
   - From CLI: `git tag -s -m "v6.2.0" v6.2.0 && git push --tags`
   - Note that we sign the tag and set the commit message for the tag to the newly released version.
   - Do **not** let GitHub create the tag when the release is published. It creates an unsigned,
@@ -44,6 +47,9 @@
     release of their own, so the major tag remains movable precisely as long as it has none.
 
 ## Post release steps
+
+Set the version in `sources/package.json` to the next patch version with a `-dev` suffix, so that builds from `main` are not mistaken for the release:
+`cd sources && npm version 6.2.1-dev --no-git-tag-version`, then commit `Set version to 6.2.1-dev` and push to `main`.
 
 Submit PRs to update the GitHub starter workflow. Starter workflows contain content that should reference the Git hash of the current gradle/actions release:
 https://github.com/actions/starter-workflows has [gradle](https://github.com/actions/starter-workflows/blob/main/ci/gradle.yml) and [gradle-publish](https://github.com/actions/starter-workflows/blob/main/ci/gradle-publish.yml): see [the v4.0.0 update PR](https://github.com/actions/starter-workflows/pull/2468) for an example.

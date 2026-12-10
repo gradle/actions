@@ -268,3 +268,44 @@ describe('fetching checksums from the list of all versions', () => {
         })
     })
 })
+
+describe('identifying the request', () => {
+    const env: Record<string, string | undefined> = {
+        // Set on GitHub-hosted runners: @actions/http-client then appends it to the user agent
+        ACTIONS_ORCHESTRATION_ID: undefined,
+        GRADLE_ACTION_ID: 'gradle/actions/setup-gradle'
+    }
+    const savedEnv: Record<string, string | undefined> = {}
+
+    beforeEach(() => {
+        for (const [key, value] of Object.entries(env)) {
+            savedEnv[key] = process.env[key]
+            if (value === undefined) delete process.env[key]
+            else process.env[key] = value
+        }
+    })
+
+    afterEach(() => {
+        for (const [key, value] of Object.entries(savedEnv)) {
+            if (value === undefined) delete process.env[key]
+            else process.env[key] = value
+        }
+    })
+
+    test('names the action, its version and the purpose, and asks for gzip', async () => {
+        const wrapper = createWrapper('project')
+        const scope = nock(SERVICES, {
+            reqheaders: {
+                'user-agent': /^gradle\/actions\/setup-gradle@v\d+\.\d+\.\d+\S* \(wrapper-validation\)$/,
+                'accept-encoding': 'gzip'
+            }
+        })
+            .get('/versions/all')
+            .reply(200, [{version: '9.9.3', snapshot: false, wrapperChecksum: wrapper.checksum}])
+
+        const result = await validateWrappers()
+
+        expect(result.isValid()).toBe(true)
+        expect(scope.isDone()).toBe(true)
+    })
+})

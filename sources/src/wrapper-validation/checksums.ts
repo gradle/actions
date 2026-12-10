@@ -1,10 +1,8 @@
 import * as cheerio from 'cheerio'
 import * as core from '@actions/core'
-import * as httpm from '@actions/http-client'
 
 import fileWrapperChecksums from './wrapper-checksums.json'
-
-const httpc = new httpm.HttpClient('gradle/wrapper-validation-action', undefined, {allowRetries: true, maxRetries: 3})
+import {createHttpClient, getCompressed} from '../request-context'
 
 export class WrapperChecksums {
     checksums = new Map<string, Set<string>>()
@@ -138,24 +136,24 @@ async function httpGetJsonArray(url: string): Promise<unknown[]> {
 }
 
 async function httpGetText(url: string): Promise<string> {
+    // Created for each request: the user agent names the action, which is only known once the action has started
+    const httpc = createHttpClient('wrapper-validation', {allowRetries: true, maxRetries: 3})
     const maxAttempts = 4
     for (let attempt = 1; ; attempt++) {
-        let response: httpm.HttpClientResponse
-        let body: string
+        let response: Awaited<ReturnType<typeof getCompressed>>
         try {
-            response = await httpc.get(url)
-            body = await response.readBody()
+            response = await getCompressed(httpc, url)
         } catch (error) {
             if (attempt === maxAttempts) {
                 throw error
             }
             continue
         }
-        if (response.message.statusCode !== 200) {
+        if (response.statusCode !== 200) {
             // The body is an error page, not the requested content. Transient statuses were already retried.
-            throw new Error(`HTTP ${response.message.statusCode} for ${url}`)
+            throw new Error(`HTTP ${response.statusCode} for ${url}`)
         }
-        return body
+        return response.body
     }
 }
 
