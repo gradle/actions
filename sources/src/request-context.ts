@@ -1,5 +1,4 @@
 import * as httpm from '@actions/http-client'
-import type {OutgoingHttpHeaders} from 'http'
 import * as zlib from 'zlib'
 
 import {getActionId} from './configuration'
@@ -9,11 +8,6 @@ import packageJson from '../package.json'
  * The version of gradle/actions, as set in package.json at release time and bundled into the distribution.
  */
 export const ACTIONS_VERSION: string = packageJson.version
-
-/**
- * The name of the request header carrying details about the environment making a request to services.gradle.org.
- */
-export const CONTEXT_HEADER = 'Gradle-Actions-Context'
 
 /** What a request is for: each purpose has a distinct user agent. */
 export type RequestPurpose = 'wrapper-validation' | 'gradle-version-lookup' | 'develocity-token'
@@ -36,10 +30,9 @@ export function createHttpClient(
  */
 export async function getCompressed(
     httpc: httpm.HttpClient,
-    url: string,
-    headers: OutgoingHttpHeaders = {}
+    url: string
 ): Promise<{statusCode: number | undefined; body: string}> {
-    const response = await httpc.get(url, {...headers, 'accept-encoding': 'gzip'})
+    const response = await httpc.get(url, {'accept-encoding': 'gzip'})
     const buffer = await response.readBodyBuffer!()
     const encoding = `${response.message.headers['content-encoding'] ?? ''}`.trim().toLowerCase()
     const body = encoding === 'gzip' ? zlib.gunzipSync(buffer) : buffer
@@ -51,76 +44,6 @@ export async function getCompressed(
  * Before an action has started, the action is unknown: `gradle/actions@v6.4.1 (wrapper-validation)`.
  */
 export function userAgent(purpose: RequestPurpose): string {
-    return `${getActionId() ?? 'gradle/actions'}@v${ACTIONS_VERSION} (${purpose})`
-}
-
-/**
- * The headers to send with a request to services.gradle.org: a single header whose value lists `key=value` pairs
- * separated by `; `, describing the workflow environment followed by the given request-specific details.
- * Nothing in it identifies a repository, an owner or a server: only how the action is referenced and what runs it.
- */
-export function contextHeaders(details: Record<string, string | boolean | undefined> = {}): OutgoingHttpHeaders {
-    const entries: Record<string, string | boolean | undefined> = {
-        ref: refStyle(process.env['GITHUB_ACTION_REF']),
-        runner: process.env['RUNNER_ENVIRONMENT'],
-        server: serverType(process.env['GITHUB_SERVER_URL']),
-        os: process.env['RUNNER_OS'],
-        arch: process.env['RUNNER_ARCH'],
-        ...details
-    }
-    const value = Object.entries(entries)
-        .map(([key, entryValue]) => `${key}=${sanitize(entryValue)}`)
-        .join('; ')
-    return {[CONTEXT_HEADER]: value}
-}
-
-/**
- * Classifies how a workflow references the action, without revealing the reference itself.
- */
-export function refStyle(ref: string | undefined): string {
-    if (!ref) {
-        return 'none'
-    }
-    if (/^v\d+$/.test(ref)) {
-        return 'major'
-    }
-    if (/^v\d+\.\d+$/.test(ref)) {
-        return 'minor'
-    }
-    if (/^v\d+\.\d+\.\d+$/.test(ref)) {
-        return 'exact'
-    }
-    if (/^[0-9a-f]{40}$/.test(ref)) {
-        return 'sha'
-    }
-    return 'other'
-}
-
-/**
- * Classifies the GitHub server running the workflow, without revealing its hostname.
- */
-export function serverType(serverUrl: string | undefined): string {
-    if (!serverUrl) {
-        return 'unknown'
-    }
-    let hostname: string
-    try {
-        hostname = new URL(serverUrl).hostname.toLowerCase()
-    } catch {
-        return 'unknown'
-    }
-    if (hostname === 'github.com') {
-        return 'github.com'
-    }
-    if (hostname.endsWith('.ghe.com')) {
-        return 'ghe.com'
-    }
-    return 'ghes'
-}
-
-function sanitize(value: string | boolean | undefined): string {
-    if (value === undefined || value === '') {
-        return 'unknown'
-    }
-    return `${value}`.toLowerCase().replace(/[^a-z0-9.,+_-]/g, '_')
+    const actionId = getActionId() ?? 'gradle/actions'
+    return `${actionId}@v${ACTIONS_VERSION} (${purpose})`
 }

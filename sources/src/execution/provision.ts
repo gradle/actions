@@ -8,7 +8,7 @@ import * as toolCache from '@actions/tool-cache'
 import {determineGradleVersion, findGradleExecutableOnPath} from './gradle'
 import * as gradlew from './gradlew'
 import {CacheConfig} from '../configuration'
-import {contextHeaders, createHttpClient, getCompressed} from '../request-context'
+import {createHttpClient, getCompressed} from '../request-context'
 
 const gradleVersionsBaseUrl = 'https://services.gradle.org/versions'
 
@@ -83,12 +83,11 @@ async function gradleRelease(version: string): Promise<GradleVersionInfo> {
 }
 
 async function gradleVersionDeclaration(url: string): Promise<GradleVersionInfo> {
-    // The URL ends with the kind of version requested, e.g. 'current' or 'release-candidate'
-    return await httpGetGradleVersion(url, url.substring(url.lastIndexOf('/') + 1))
+    return await httpGetGradleVersion(url)
 }
 
 async function findGradleVersionDeclaration(version: string): Promise<GradleVersionInfo | undefined> {
-    const gradleVersions = await httpGetGradleVersions(`${gradleVersionsBaseUrl}/all`, 'exact')
+    const gradleVersions = await httpGetGradleVersions(`${gradleVersionsBaseUrl}/all`)
     return gradleVersions.find((entry: GradleVersionInfo) => {
         return entry.version === version
     })
@@ -176,20 +175,16 @@ function executableFrom(installDir: string): string {
     return path.join(installDir, 'bin', `${gradlew.installScriptFilename()}`)
 }
 
-async function httpGetGradleVersion(url: string, requested: string): Promise<GradleVersionInfo> {
-    return JSON.parse(await httpGetString(url, requested))
+async function httpGetGradleVersion(url: string): Promise<GradleVersionInfo> {
+    return JSON.parse(await httpGetString(url))
 }
 
-async function httpGetGradleVersions(url: string, requested: string): Promise<GradleVersionInfo[]> {
-    return JSON.parse(await httpGetString(url, requested))
+async function httpGetGradleVersions(url: string): Promise<GradleVersionInfo[]> {
+    return JSON.parse(await httpGetString(url))
 }
 
-/**
- * @param requested the kind of Gradle version being looked up: 'exact', 'current', 'release-candidate', 'nightly' or 'release-nightly'
- */
-async function httpGetString(url: string, requested: string): Promise<string> {
-    const httpClient = createHttpClient('gradle-version-lookup')
-    const response = await getCompressed(httpClient, url, contextHeaders({requested}))
+async function httpGetString(url: string): Promise<string> {
+    const response = await getCompressed(createHttpClient('gradle-version-lookup'), url)
     return response.body
 }
 

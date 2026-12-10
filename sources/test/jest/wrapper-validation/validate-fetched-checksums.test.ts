@@ -273,12 +273,7 @@ describe('identifying the request', () => {
     const env: Record<string, string | undefined> = {
         // Set on GitHub-hosted runners: @actions/http-client then appends it to the user agent
         ACTIONS_ORCHESTRATION_ID: undefined,
-        GRADLE_ACTION_ID: 'gradle/actions/setup-gradle',
-        GITHUB_ACTION_REF: 'v6',
-        RUNNER_ENVIRONMENT: 'github-hosted',
-        GITHUB_SERVER_URL: 'https://github.com',
-        RUNNER_OS: 'Linux',
-        RUNNER_ARCH: 'X64'
+        GRADLE_ACTION_ID: 'gradle/actions/setup-gradle'
     }
     const savedEnv: Record<string, string | undefined> = {}
 
@@ -297,65 +292,20 @@ describe('identifying the request', () => {
         }
     })
 
-    function writeWrapperProperties(project: string, distributionUrl: string): void {
-        fs.writeFileSync(
-            path.join(tmpDir, project, 'gradle', 'wrapper', 'gradle-wrapper.properties'),
-            `distributionBase=GRADLE_USER_HOME\ndistributionUrl=${distributionUrl}\nzipStorePath=wrapper/dists\n`
-        )
-    }
-
-    test('names the purpose and the Gradle versions of the wrappers that need validating', async () => {
+    test('names the action, its version and the purpose, and asks for gzip', async () => {
         const wrapper = createWrapper('project')
-        writeWrapperProperties('project', 'https\\://services.gradle.org/distributions/gradle-9.9.3-bin.zip')
-        const unrecognized = createWrapper('other')
-        writeWrapperProperties('other', 'https\\://mirror.example.com/gradle/custom-distribution.zip')
-
         const scope = nock(SERVICES, {
             reqheaders: {
                 'user-agent': /^gradle\/actions\/setup-gradle@v\d+\.\d+\.\d+\S* \(wrapper-validation\)$/,
-                'accept-encoding': 'gzip',
-                'gradle-actions-context':
-                    'ref=major; runner=github-hosted; server=github.com; os=linux; arch=x64; gradle=unknown,9.9.3; snapshots=false'
+                'accept-encoding': 'gzip'
             }
         })
             .get('/versions/all')
-            .reply(200, [
-                {version: '9.9.3', snapshot: false, wrapperChecksum: wrapper.checksum},
-                {version: '9.9.2', snapshot: false, wrapperChecksum: unrecognized.checksum}
-            ])
+            .reply(200, [{version: '9.9.3', snapshot: false, wrapperChecksum: wrapper.checksum}])
 
         const result = await validateWrappers()
 
         expect(result.isValid()).toBe(true)
         expect(scope.isDone()).toBe(true)
-    })
-})
-
-describe('declaredGradleVersion', () => {
-    function wrapperJarWithProperties(properties: string | undefined): string {
-        const wrapperDir = path.join(tmpDir, 'declared', 'gradle', 'wrapper')
-        fs.mkdirSync(wrapperDir, {recursive: true})
-        if (properties !== undefined) {
-            fs.writeFileSync(path.join(wrapperDir, 'gradle-wrapper.properties'), properties)
-        }
-        return path.join(wrapperDir, 'gradle-wrapper.jar')
-    }
-
-    test.each([
-        ['distributionUrl=https\\://services.gradle.org/distributions/gradle-9.9.3-bin.zip', '9.9.3'],
-        ['distributionUrl=https\\://services.gradle.org/distributions/gradle-8.14-all.zip\n', '8.14'],
-        ['distributionUrl = https\\://services.gradle.org/distributions/gradle-9.0.0-rc-1-bin.zip', '9.0.0-rc-1'],
-        [
-            'distributionUrl=https\\://services.gradle.org/distributions-snapshots/gradle-9.10-20261201000000+0000-bin.zip',
-            '9.10-20261201000000+0000'
-        ],
-        ['distributionUrl=https\\://mirror.example.com/gradle.zip', 'unknown'],
-        ['distributionBase=GRADLE_USER_HOME', 'unknown']
-    ])('reads %s as %s', (properties, expected) => {
-        expect(validate.declaredGradleVersion(wrapperJarWithProperties(properties))).toBe(expected)
-    })
-
-    test('is unknown without wrapper properties', () => {
-        expect(validate.declaredGradleVersion(wrapperJarWithProperties(undefined))).toBe('unknown')
     })
 })

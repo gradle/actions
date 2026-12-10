@@ -1,8 +1,7 @@
 import * as find from './find'
 import * as checksums from './checksums'
 import * as hash from './hash'
-import * as fs from 'fs'
-import {dirname, resolve} from 'path'
+import {resolve} from 'path'
 
 export async function findInvalidWrapperJars(
     gitRepoRoot: string,
@@ -31,11 +30,7 @@ export async function findInvalidWrapperJars(
         // Otherwise fall back to fetching checksums from Gradle API and compare against them
         if (notYetValidatedWrappers.length > 0) {
             result.fetchedChecksums = true
-            const fetched = await checksums.fetchUnknownChecksums(
-                allowSnapshots,
-                knownValidChecksums,
-                notYetValidatedWrappers.map(wrapperJar => declaredGradleVersion(resolve(gitRepoRoot, wrapperJar.path)))
-            )
+            const fetched = await checksums.fetchUnknownChecksums(allowSnapshots, knownValidChecksums)
             result.failedDownloads = fetched.failedDownloads
 
             for (const wrapperJar of notYetValidatedWrappers) {
@@ -48,22 +43,6 @@ export async function findInvalidWrapperJars(
         }
     }
     return result
-}
-
-/**
- * The Gradle version that the wrapper properties beside a wrapper jar declare in their distribution URL,
- * or 'unknown' when the properties are missing or name no recognizable Gradle distribution.
- */
-export function declaredGradleVersion(wrapperJarPath: string): string {
-    const propertiesFile = resolve(dirname(wrapperJarPath), 'gradle-wrapper.properties')
-    let properties: string
-    try {
-        properties = fs.readFileSync(propertiesFile, 'utf8')
-    } catch {
-        return 'unknown'
-    }
-    const distributionUrl = properties.match(/^\s*distributionUrl\s*[=:]\s*(.*)$/m)?.[1]
-    return distributionUrl?.match(/gradle-([0-9][0-9A-Za-z.+_-]*?)-(?:bin|all)\.zip\s*$/)?.[1] ?? 'unknown'
 }
 
 export class ValidationResult {
