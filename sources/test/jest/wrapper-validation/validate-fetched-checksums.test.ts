@@ -270,7 +270,9 @@ describe('fetching checksums from the list of all versions', () => {
 })
 
 describe('identifying the request', () => {
-    const env = {
+    const env: Record<string, string | undefined> = {
+        // Set on GitHub-hosted runners: @actions/http-client then appends it to the user agent
+        ACTIONS_ORCHESTRATION_ID: undefined,
         GRADLE_ACTION_ID: 'gradle/actions/setup-gradle',
         GITHUB_ACTION_REF: 'v6',
         RUNNER_ENVIRONMENT: 'github-hosted',
@@ -283,7 +285,8 @@ describe('identifying the request', () => {
     beforeEach(() => {
         for (const [key, value] of Object.entries(env)) {
             savedEnv[key] = process.env[key]
-            process.env[key] = value
+            if (value === undefined) delete process.env[key]
+            else process.env[key] = value
         }
     })
 
