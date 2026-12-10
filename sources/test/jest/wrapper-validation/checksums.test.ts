@@ -42,6 +42,21 @@ test('has loaded hardcoded wrapper jars checksums', async () => {
   ).toEqual(new Set(['6.0-rc-1', '6.0-rc-2', '6.0-rc-3', '6.0', '6.0.1']))
 })
 
+test('omits versions published without a wrapper checksum', async () => {
+  expect(checksums.KNOWN_CHECKSUMS.versions.has('4.0.2')).toBe(false)
+  for (const checksum of checksums.KNOWN_CHECKSUMS.checksums.keys()) {
+    expect(checksum).toMatch(/^[0-9a-f]{64}$/)
+  }
+})
+
+test('has a distribution checksum for every bundled version', async () => {
+  const bundled = (await import('../../../src/wrapper-validation/wrapper-checksums.json')).default
+  expect(bundled.length).toBeGreaterThan(checksums.KNOWN_CHECKSUMS.versions.size)
+  for (const entry of bundled) {
+    expect(entry.distributionChecksum).toMatch(/^[0-9a-f]{64}$/)
+  }
+})
+
 test('fetches wrapper jar checksums that are missing from hardcoded set', async () => {
   const unknownChecksums = await fetchWithoutFailures(false, knownChecksumsWithout8_1())
 

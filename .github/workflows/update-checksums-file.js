@@ -7,71 +7,59 @@
 
 // @ts-check
 
-const httpm = require('../../sources/node_modules/@actions/http-client')
-
 const path = require('path')
 const fs = require('fs')
+
+/**
+ * @typedef {Object} ApiVersionEntry
+ * @property {string} version - version name
+ * @property {boolean} snapshot - whether this is a snapshot version
+ * @property {string} checksum - SHA-256 checksum of the `-bin` distribution
+ * @property {string=} wrapperChecksum - SHA-256 checksum of the wrapper jar; not present for some old versions
+ */
+
+/**
+ * @typedef {Object} FileVersionEntry
+ * @property {string} version
+ * @property {string=} wrapperChecksum - SHA-256 checksum of the wrapper jar, used to validate wrappers
+ * @property {string} distributionChecksum - SHA-256 checksum of the `-bin` distribution, used to verify provisioned Gradle
+ */
 
 /**
  * @returns {Promise<void>}
  */
 async function main() {
-  const httpc = new httpm.HttpClient(
-    'gradle/wrapper-validation-action/update-checksums-workflow',
-    undefined,
-    {allowRetries: true, maxRetries: 3}
-  )
-
-  /**
-   * @param {string} url
-   * @returns {Promise<string>}
-   */
-  async function httpGetText(url) {
-    const response = await httpc.get(url)
-    return await response.readBody()
+  const response = await fetch('https://services.gradle.org/versions/all', {
+    headers: {'User-Agent': 'gradle/actions/update-checksums-workflow'}
+  })
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status} fetching the list of Gradle versions`)
   }
-
-  /**
-   * @typedef {Object} ApiVersionEntry
-   * @property {string} version - version name
-   * @property {string=} wrapperChecksumUrl - wrapper checksum URL; not present for old versions
-   * @property {boolean} snapshot - whether this is a snapshot version
-   */
-
-  /**
-   * @returns {Promise<ApiVersionEntry[]>}
-   */
-  async function httpGetVersions() {
-    return JSON.parse(
-      await httpGetText('https://services.gradle.org/versions/all')
-    )
-  }
-
-  const versions = (await httpGetVersions())
-    // Only include versions with checksum
-    .filter(e => e.wrapperChecksumUrl !== undefined)
-    // Ignore snapshots; they are changing frequently so no point in including them in checksums file
-    .filter(e => !e.snapshot)
-  console.info(`Got ${versions.length} relevant Gradle versions`)
+  /** @type {ApiVersionEntry[]} */
+  const versions = await response.json()
 
   // Note: For simplicity don't sort the entries but keep the order from the API; this also has the
   // advantage that the latest versions come first, so compared to appending versions at the end
   // this will not cause redundant Git diff due to trailing `,` being forbidden by JSON
 
-  /**
-   * @typedef {Object} FileVersionEntry
-   * @property {string} version
-   * @property {string} checksum
-   */
   /** @type {FileVersionEntry[]} */
-  const fileVersions = []
-  for (const entry of versions) {
-    /** @type {string} */
-    // @ts-ignore
-    const checksumUrl = entry.wrapperChecksumUrl
-    const checksum = await httpGetText(checksumUrl)
-    fileVersions.push({version: entry.version, checksum})
-  }
+  const fileVersions = versions
+    // Ignore snapshots; they are changing frequently so no point in including them in checksums file
+    .filter(e => !e.snapshot)
+    .map(e => {
+      if (!/^[0-9a-f]{64}$/.test(e.checksum)) {
+        throw new Error(`Gradle ${e.version} has no valid distribution checksum`)
+      }
+      if (e.wrapperChecksum !== undefined && !/^[0-9a-f]{64}$/.test(e.wrapperChecksum)) {
+        throw new Error(`Gradle ${e.version} has an invalid wrapper checksum`)
+      }
+      return {
+        version: e.version,
+        wrapperChecksum: e.wrapperChecksum,
+        distributionChecksum: e.checksum
+      }
+    })
+  console.info(`Got ${fileVersions.length} relevant Gradle versions`)
 
   const jsonPath = path.resolve(
     __dirname,

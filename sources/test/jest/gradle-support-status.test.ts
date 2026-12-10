@@ -32,8 +32,8 @@ const RELEASED = [
     '1.0'
 ]
 
-const asChecksumEntries = (versions: string[]): {version: string; checksum: string}[] =>
-    versions.map(version => ({version, checksum: ''}))
+const asChecksumEntries = (versions: string[]): {version: string; wrapperChecksum: string; distributionChecksum: string}[] =>
+    versions.map(version => ({version, wrapperChecksum: '', distributionChecksum: ''}))
 
 let releasedVersions = asChecksumEntries(RELEASED)
 jest.unstable_mockModule('../../src/wrapper-validation/wrapper-checksums.json', () => ({

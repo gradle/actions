@@ -22,7 +22,10 @@ export class WrapperChecksums {
 function loadKnownChecksums(): WrapperChecksums {
     const checksums = new WrapperChecksums()
     for (const entry of fileWrapperChecksums) {
-        checksums.add(entry.version, entry.checksum)
+        // Some old versions were published without a wrapper checksum
+        if (entry.wrapperChecksum) {
+            checksums.add(entry.version, entry.wrapperChecksum)
+        }
     }
     return checksums
 }

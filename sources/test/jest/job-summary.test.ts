@@ -7,7 +7,7 @@ import {BuildResult} from '../../src/build-results'
 // The support-status policy itself is covered by gradle-support-status.test.ts; these tests only
 // check that its output reaches the table. '8.0' is the sole release so the tables below, all of
 // which build with Gradle 8.0, render without a status sign.
-let releasedVersions = [{version: '8.0', checksum: ''}]
+let releasedVersions = [{version: '8.0', wrapperChecksum: '', distributionChecksum: ''}]
 jest.unstable_mockModule('../../src/wrapper-validation/wrapper-checksums.json', () => ({
     get default() {
         return releasedVersions
@@ -18,7 +18,7 @@ const {jobMarker, renderSummaryTable} = await import('../../src/job-summary')
 
 /** Renders the summary table with the release index built from `versions` rather than the bundled data. */
 async function renderWith(versions: string[], results: BuildResult[]): Promise<string> {
-    releasedVersions = versions.map(version => ({version, checksum: ''}))
+    releasedVersions = versions.map(version => ({version, wrapperChecksum: '', distributionChecksum: ''}))
     jest.resetModules()
     const {renderSummaryTable: render} = await import('../../src/job-summary')
     return render(results)
