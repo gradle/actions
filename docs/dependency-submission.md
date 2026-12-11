@@ -98,6 +98,36 @@ Three input parameters are required, one to enable publishing and two more to ac
 
 A Build Scan makes it easy to determine the source of any dependency vulnerabilities in your project.
 
+### Authenticating to Develocity
+
+If your build publishes Build Scans to your own Develocity server, the action can authenticate to that server with a
+GitHub Actions OIDC token instead of a stored access key. Set `develocity-url`, and grant the `id-token: write`
+permission alongside `contents: write`:
+
+```yaml
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  dependency-submission:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+    - name: Generate and submit dependency graph
+      uses: gradle/actions/dependency-submission@v6
+      with:
+        develocity-url: https://develocity.example.com
+```
+
+This works as it does for `setup-gradle`, and has the same requirements: see
+[Authenticating with a GitHub Actions OIDC token](setup-gradle.md#authenticating-with-a-github-actions-oidc-token).
+In particular, the claim requirements of the server's workload identity entry must match the dependency submission
+workflow, not only your build workflow.
+
+When `develocity-url` is set together with `build-scan-publish: true`, Build Scans are published to that server instead of
+https://scans.gradle.com.
+
 ### Configuration parameters
 
 In some cases, the default action configuration will not be sufficient, and additional action parameters will need to be specified.

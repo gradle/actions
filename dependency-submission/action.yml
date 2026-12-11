@@ -183,11 +183,19 @@ inputs:
     required: false
 
   develocity-access-key:
-    description: Develocity access key. Should be set to a secret containing the Develocity Access key.
+    description: 'Develocity access key. Should be set to a secret containing the Develocity Access key. If omitted and `develocity-url` is set, the action authenticates with a GitHub Actions OIDC token when the workflow grants `id-token: write`.'
     required: false
 
   develocity-token-expiry:
     description: The Develocity short-lived access tokens expiry in hours. Default is 2 hours.
+    required: false
+
+  develocity-url:
+    description: 'The URL of the Develocity server used by this job. When no Develocity access key is configured, the action authenticates to this server with a GitHub Actions OIDC token: it requests the token with this exact value as its audience, then exchanges it with this server for a short-lived access token. When `build-scan-publish` is enabled, the injected Develocity plugin publishes Build Scans to this server instead of scans.gradle.com. Otherwise, setting it does not change the build.'
+    required: false
+
+  develocity-allow-untrusted-server:
+    description: Allow communication with an untrusted Develocity server; set to _true_ if your Develocity instance is using a self-signed certificate. Applies when obtaining a short-lived access token, and to Build Scans published with `build-scan-publish`.
     required: false
 
   # Wrapper validation configuration

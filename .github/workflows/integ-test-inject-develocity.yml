@@ -283,6 +283,44 @@ jobs:
         shell: bash
         run: "[ ${#GRADLE_ENTERPRISE_ACCESS_KEY} -gt 500 ] || (echo 'GRADLE_ENTERPRISE_ACCESS_KEY does not look like a short lived token'; exit 1)"
 
+  # As above, for dependency-submission: no access key is configured, so the action authenticates with a
+  # GitHub Actions OIDC token minted for `develocity-url`, and `build-scan-publish` sends the Build Scan there.
+  dependency-submission-with-oidc-from-input-actions:
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{fromJSON(inputs.runner-os)}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Initialize integ-test
+        uses: ./.github/actions/init-integ-test
+      - name: Generate dependency graph
+        id: dependency-submission
+        uses: ./dependency-submission
+        with:
+          cache-read-only: false # For testing, allow writing cache entries on non-default branches
+          gradle-version: current
+          build-root-directory: workflow-samples/no-ge
+          dependency-graph: generate
+          build-scan-publish: true
+          build-scan-terms-of-use-url: "https://gradle.com/help/legal-terms-of-use"
+          build-scan-terms-of-use-agree: "yes"
+          develocity-url: 'https://solutions.develocity.cloud'
+      - name: Check Build Scan url
+        shell: bash
+        env:
+          BUILD_SCAN_URL: ${{ steps.dependency-submission.outputs.build-scan-url }}
+        run: |
+          [[ "${BUILD_SCAN_URL}" == https://solutions.develocity.cloud/s/* ]] || (echo "::error::Expected a Build Scan on solutions.develocity.cloud, but was '${BUILD_SCAN_URL}'"; exit 1)
+      - name: Check short lived token (DEVELOCITY_ACCESS_KEY)
+        shell: bash
+        run: "[ ${#DEVELOCITY_ACCESS_KEY} -gt 500 ] || (echo 'DEVELOCITY_ACCESS_KEY does not look like a short lived token'; exit 1)"
+
   # Checks that the build cache inputs reach the init script. It needs no Develocity server, because
   # `gradle help` does not use the build cache: the init script logs the configuration it applies.
   inject-develocity-build-cache-from-input-actions:
