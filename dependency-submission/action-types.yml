@@ -129,6 +129,12 @@ inputs:
   develocity-token-expiry:
     type: integer
 
+  develocity-url:
+    type: string
+
+  develocity-allow-untrusted-server:
+    type: boolean
+
   # Wrapper validation configuration
   validate-wrappers:
     type: boolean
