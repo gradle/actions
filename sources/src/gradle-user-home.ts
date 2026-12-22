@@ -33,7 +33,8 @@ function copyInitScripts(gradleUserHome: string): void {
         'gradle-actions.build-result-capture-service.plugin.groovy',
         'gradle-actions.github-dependency-graph.init.gradle',
         'gradle-actions.github-dependency-graph-gradle-plugin-apply.groovy',
-        'gradle-actions.inject-develocity.init.gradle'
+        'gradle-actions.inject-develocity.init.gradle',
+        'gradle-actions.testkit-dependency-cache.init.gradle'
     ]
     for (const initScriptFilename of initScriptFilenames) {
         const initScriptContent = readResourceFileAsString('init-scripts', initScriptFilename)

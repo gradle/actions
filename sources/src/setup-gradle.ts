@@ -19,6 +19,7 @@ import {
 } from './configuration'
 import * as wrapperValidator from './verification/wrapper-validator'
 import {initializeGradleUserHome} from './gradle-user-home'
+import {prepareTestKitDependencyCache} from './testkit-dependency-cache'
 import {reportSupportStatus} from './gradle-support-status'
 
 const GRADLE_SETUP_VAR = 'GRADLE_BUILD_ACTION_SETUP_COMPLETED'
@@ -56,6 +57,11 @@ export async function setup(
 
     const cacheService = await getCacheService(cacheConfig)
     await cacheService.restore(gradleUserHome, cacheOptionsFrom(cacheConfig, develocityServerUrl, cacheToken))
+
+    if (cacheConfig.isTestKitDependencyCacheEnabled()) {
+        const tempDir = process.env['RUNNER_TEMP'] || os.tmpdir()
+        prepareTestKitDependencyCache(gradleUserHome, path.resolve(tempDir, 'gradle-testkit-dependency-cache'))
+    }
 
     await wrapperValidator.validateWrappers(wrapperValidationConfig, getWorkspaceDirectory(), gradleUserHome)
 
