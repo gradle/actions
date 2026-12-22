@@ -322,6 +322,18 @@ If you want to restore previous Gradle build state into the existing Gradle User
 cache-overwrite-existing: true
 ```
 
+#### Sharing dependencies with TestKit builds
+
+Builds run with [Gradle TestKit](https://docs.gradle.org/current/userguide/test_kit.html) use their own Gradle User Home, so they can't use the dependencies restored to the main Gradle User Home.
+To avoid downloading these again in each job, the restored dependencies are copied to a temporary directory, which is provided to `Test` tasks as a [read-only dependency cache](https://docs.gradle.org/current/userguide/dependency_caching.html#sec:shared-readonly-cache) using the `GRADLE_RO_DEP_CACHE` environment variable.
+Dependencies that are only used by TestKit builds are still downloaded in each job, since they are not saved to Gradle User Home.
+
+If your project doesn't use TestKit, you can avoid the time and disk space used by the copy by disabling this feature:
+
+```yaml
+testkit-dependency-cache: false
+```
+
 #### Configuring cache cleanup
 
 The Gradle User Home directory tends to grow over time. When you switch to a new Gradle wrapper version

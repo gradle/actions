@@ -1,0 +1,21 @@
+import org.gradle.util.GradleVersion
+
+/*
+ * Allow Gradle TestKit builds to read dependencies restored by this action, via the read-only dependency cache.
+ * The environment variable is only set for Test tasks, so other builds are not affected.
+ */
+def testKitDependencyCache = System.getenv("GRADLE_ACTIONS_TESTKIT_DEPENDENCY_CACHE")
+def gradleVersion = GradleVersion.current().baseVersion
+if (testKitDependencyCache && gradleVersion >= GradleVersion.version("4.9") && !System.getenv("GRADLE_RO_DEP_CACHE")) {
+    def configureTestTasks = { project ->
+        project.tasks.withType(Test).configureEach {
+            environment("GRADLE_RO_DEP_CACHE", testKitDependencyCache)
+        }
+    }
+    if (gradleVersion >= GradleVersion.version("8.8")) {
+        // Compatible with Isolated Projects
+        gradle.lifecycle.beforeProject(configureTestTasks)
+    } else {
+        allprojects(configureTestTasks)
+    }
+}
