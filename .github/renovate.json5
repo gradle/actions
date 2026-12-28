@@ -74,9 +74,14 @@
       "allowedVersions": "/-groovy-4\\.0$/"
     },
     {
-      // Node, Java, Gradle and runner versions in workflows are chosen by hand
+      // Node, Java and Gradle versions passed to setup actions are chosen by hand, as are runner versions
       "matchManagers": ["github-actions"],
-      "matchDatasources": ["node-version", "java-version", "gradle-version", "github-runners"],
+      "matchDepTypes": ["uses-with"],
+      "enabled": false
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchDatasources": ["github-runners"],
       "enabled": false
     }
   ]
