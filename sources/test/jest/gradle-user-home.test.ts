@@ -4,7 +4,7 @@ import {describe, expect, it} from '@jest/globals'
 
 import {configureInfoLogLevel} from '../../src/gradle-user-home'
 
-const testTmp = 'test/jest/tmp'
+const testTmp = 'test/jest/tmp/gradle-user-home'
 fs.rmSync(testTmp, {recursive: true, force: true})
 
 describe("--info and --stacktrace", () => {
