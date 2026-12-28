@@ -33,7 +33,6 @@ inputs:
       'basic' uses a simple open-source implementation based on the GitHub Actions cache, which saves and restores Gradle User Home state only.
       'external' means this action does not save or restore any Gradle build state, for use when Gradle User Home is already saved and restored by another mechanism (e.g. Develocity Artifact Cache).
     required: false
-    default: 'enhanced'
 
   cache-disabled:
     description: |
