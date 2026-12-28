@@ -1,0 +1,83 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "helpers:pinGitHubActionDigests",
+    ":disableDependencyDashboard"
+  ],
+
+  // Every update is merged by a person: npm dependencies are bundled into what users of the actions run
+  "automerge": false,
+  "schedule": ["before 6am on monday"],
+  "enabledManagers": ["npm", "github-actions", "gradle", "gradle-wrapper", "custom.regex"],
+
+  // Replaces the default list, which ignores every 'test' directory, including sources/test/init-scripts
+  "ignorePaths": [
+    "**/node_modules/**",
+    "dist/**",
+    "sources/vendor/**",
+    // Init scripts pin versions for old Gradle versions, or are copied from gradle/develocity-ci-injection
+    "sources/src/resources/**",
+    // Samples that use an old Gradle or plugin version on purpose
+    "workflow-samples/cache-cleanup/**",
+    "workflow-samples/no-wrapper-gradle-4/**",
+    "workflow-samples/non-executable-wrapper/gradle/**"
+  ],
+
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Develocity Gradle plugin version in source, tests and workflows. Does not match the legacy 3.16.2",
+      "managerFilePatterns": [
+        "/^sources/src/develocity/build-scan\\.ts$/",
+        "/^sources/test/init-scripts/src/test/groovy/.+/(BaseInitScriptTest|TestBuildResultRecorder)\\.groovy$/",
+        "/^\\.github/workflows/integ-test-inject-develocity\\.yml$/"
+      ],
+      "matchStrings": [
+        "'DEVELOCITY_INJECTION_DEVELOCITY_PLUGIN_VERSION', '(?<currentValue>[4-9]\\.[\\d.]+)'",
+        " DEVELOCITY_PLUGIN_VERSION = '(?<currentValue>[4-9]\\.[\\d.]+)'",
+        "plugin-version: \\[ ?'3\\.16\\.2', '(?<currentValue>[4-9]\\.[\\d.]+)' ?\\]",
+        "id ['\"]com\\.gradle\\.develocity['\"] version ['\"](?<currentValue>[4-9]\\.[\\d.]+)['\"]",
+        "- plugin-version: '(?<currentValue>[4-9]\\.[\\d.]+)'"
+      ],
+      "depNameTemplate": "com.gradle.develocity",
+      "packageNameTemplate": "com.gradle.develocity:com.gradle.develocity.gradle.plugin",
+      "datasourceTemplate": "maven",
+      "registryUrlTemplate": "https://plugins.gradle.org/m2"
+    }
+  ],
+
+  "packageRules": [
+    { "matchManagers": ["npm"], "groupName": "npm dependencies" },
+    { "matchManagers": ["github-actions"], "groupName": "GitHub Actions" },
+    { "matchManagers": ["gradle", "gradle-wrapper"], "groupName": "Gradle" },
+    {
+      // One PR for the plugin wherever its version appears
+      "matchDepNames": ["com.gradle.develocity"],
+      "groupName": "Develocity Gradle plugin"
+    },
+
+    // Versions held back on purpose
+    { "matchManagers": ["npm"], "matchPackageNames": ["typescript"], "allowedVersions": "<7" },
+    { "matchManagers": ["npm"], "matchPackageNames": ["@types/node"], "allowedVersions": "<25" },
+    {
+      // jest 30.5.0 reworked the ESM module registry, and nock no longer intercepts requests
+      // made through @actions/http-client (undici): every mocked test silently hits the real
+      // network instead. nock 15 does not fix it. Drop this once they interoperate again.
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["jest", "@jest/globals"],
+      "allowedVersions": "<30.5.0"
+    },
+    {
+      // Keep the Groovy 4 variant of Spock
+      "matchPackageNames": ["org.spockframework:**"],
+      "allowedVersions": "/-groovy-4\\.0$/"
+    },
+    {
+      // Node, Java, Gradle and runner versions in workflows are chosen by hand
+      "matchManagers": ["github-actions"],
+      "matchDatasources": ["node-version", "java-version", "gradle-version", "github-runners"],
+      "enabled": false
+    }
+  ]
+}
