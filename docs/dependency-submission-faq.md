@@ -5,6 +5,11 @@ Implementing a `dependency-submission` workflow for your repository is documente
 But getting it working is the easy part: the dependency alerts you recieve can be confusing and surprising.
 Here are some common questions answered.
 
+### Do I need this action if I already use GitHub's automatic dependency submission?
+
+If automatic submission works for your build, you don't need a second workflow for the same dependency graph.
+See [when to use a custom workflow](dependency-submission.md) for examples of what you can configure.
+
 ### How can I easily try this out without experimenting on my main repository?
 The https://github.com/gradle/github-dependency-submission-demo repository is setup as a tutorial for you to fork and play with.
 

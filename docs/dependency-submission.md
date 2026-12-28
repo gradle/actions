@@ -1,8 +1,11 @@
 # The `dependency-submission` action
 
-The `gradle/actions/dependency-submission` action provides the simplest (and recommended) way to generate a 
-dependency graph for your project. This action will attempt to detect all dependencies used by your build
-without building and testing the project itself.
+You can enable [automatic dependency submission](https://docs.github.com/en/code-security/how-tos/secure-your-supply-chain/secure-your-dependencies/submit-dependencies-automatically)
+in your repository settings to let GitHub generate and submit your Gradle dependency graph without maintaining a workflow file.
+
+Use `gradle/actions/dependency-submission` in your own workflow when you need more control.
+For example, you can run setup steps before resolving dependencies, point `build-root-directory` at a subdirectory,
+or pass Gradle options with `additional-arguments`. By default, the action resolves dependencies without building or testing your project.
 
 The dependency graph snapshot is generated via integration with the [GitHub Dependency Graph Gradle Plugin](https://plugins.gradle.org/plugin/org.gradle.github-dependency-graph-gradle-plugin), and submitted to your repository via the 
 [GitHub Dependency Submission API](https://docs.github.com/en/rest/dependency-graph/dependency-submission).
