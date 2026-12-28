@@ -1,4 +1,3 @@
-import * as cheerio from 'cheerio'
 import * as core from '@actions/core'
 
 import gradleChecksums from './gradle-checksums.json'
@@ -161,20 +160,9 @@ async function httpGetText(url: string): Promise<string> {
 }
 
 async function distributionSnapshotChecksumUrls(): Promise<[string, string][]> {
-    // Load the index page of the distribution snapshot repository into cheerio
     const indexPage = await httpGetText('https://services.gradle.org/distributions-snapshots/')
-    const $ = cheerio.load(indexPage)
 
-    // Find all links ending with '-wrapper.jar.sha256'
-    const checksumUrls: [string, string][] = []
-    $('a[href$="-wrapper.jar.sha256"]').each((_index, element) => {
-        const url = $(element).attr('href')!
-
-        // Extract the version from the url
-        const version = url.match(/\/distributions-snapshots\/gradle-(.*?)-wrapper\.jar\.sha256/)?.[1]
-        if (version) {
-            checksumUrls.push([version, `https://services.gradle.org${url}`])
-        }
-    })
-    return checksumUrls
+    // Find all links to a '-wrapper.jar.sha256' file, and extract the version from each
+    const links = indexPage.matchAll(/href="(\/distributions-snapshots\/gradle-([^"/]+)-wrapper\.jar\.sha256)"/g)
+    return Array.from(links, ([, path, version]) => [version, `https://services.gradle.org${path}`])
 }
