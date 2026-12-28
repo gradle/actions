@@ -44,7 +44,6 @@
     "@actions/http-client": "4.0.1",
     "@actions/tool-cache": "4.0.0",
     "@octokit/webhooks-types": "7.6.1",
-    "cheerio": "1.2.0",
     "string-argv": "0.4.0",
     "unhomoglyph": "1.0.6",
     "which": "7.0.0"
@@ -66,5 +65,8 @@
     "prettier": "3.10.3",
     "ts-jest": "29.4.16",
     "typescript": "6.0.3"
+  },
+  "overrides": {
+    "glob@^10.0.0": "15.0.17"
   }
 }
