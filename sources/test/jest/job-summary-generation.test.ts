@@ -50,7 +50,7 @@ const injection: InjectionSummary = {
     enforceUrl: false,
     pluginVersion: '4.6.2'
 }
-const INJECTION_LINE = 'Develocity injection: `https://develocity.example.com`, plugin `4.6.2`'
+const INJECTION_LINE = 'Develocity injection enabled: `https://develocity.example.com`, plugin `4.6.2`'
 
 describe('generateJobSummary', () => {
     const originalEnv = process.env

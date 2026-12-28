@@ -19,23 +19,23 @@ function enabled(values: Partial<InjectionSummary> = {}): InjectionSummary {
 describe('renderInjectionSummary', () => {
     it('describes injection with a server and plugin version', () => {
         expect(renderInjectionSummary(enabled({url: URL, pluginVersion: '4.6.2'}))).toBe(
-            'Develocity injection: `https://develocity.example.com`, plugin `4.6.2`'
+            'Develocity injection enabled: `https://develocity.example.com`, plugin `4.6.2`'
         )
     })
     it('includes the enforced marker and project', () => {
         const summary = enabled({url: URL, enforceUrl: true, projectId: 'my-project', pluginVersion: '4.6.2'})
         expect(renderInjectionSummary(summary)).toBe(
-            'Develocity injection: `https://develocity.example.com` (enforced), project `my-project`, plugin `4.6.2`'
+            'Develocity injection enabled: `https://develocity.example.com` (enforced), project `my-project`, plugin `4.6.2`'
         )
     })
     it('reports the plugin as applied by the build when the url is enforced without a version', () => {
         expect(renderInjectionSummary(enabled({url: URL, enforceUrl: true}))).toBe(
-            'Develocity injection: `https://develocity.example.com` (enforced), plugin applied by the build'
+            'Develocity injection enabled: `https://develocity.example.com` (enforced), plugin applied by the build'
         )
     })
     it.each([true, false])('reports the default server when there is no url (enforce-url: %s)', enforceUrl => {
         expect(renderInjectionSummary(enabled({enforceUrl, pluginVersion: '4.6.2'}))).toBe(
-            'Develocity injection: `https://scans.gradle.com`, plugin `4.6.2`'
+            'Develocity injection enabled: `https://scans.gradle.com`, plugin `4.6.2`'
         )
     })
     it.each([{}, {url: URL, projectId: 'my-project'}, {enforceUrl: true}])(

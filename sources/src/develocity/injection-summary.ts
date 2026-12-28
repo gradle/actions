@@ -56,7 +56,7 @@ export function renderInjectionSummary(summary?: InjectionSummary): string {
         return 'Develocity injection is enabled without a plugin version: the build must apply the Develocity plugin and configure its server.'
     }
 
-    return `Develocity injection: ${[
+    return `Develocity injection enabled: ${[
         `${code(url ?? DEFAULT_SERVER_URL)}${enforced ? ' (enforced)' : ''}`,
         projectId ? `project ${code(projectId)}` : undefined,
         pluginVersion ? `plugin ${code(pluginVersion)}` : 'plugin applied by the build'
