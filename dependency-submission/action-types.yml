@@ -135,6 +135,9 @@ inputs:
   develocity-allow-untrusted-server:
     type: boolean
 
+  develocity-project-id:
+    type: string
+
   # Wrapper validation configuration
   validate-wrappers:
     type: boolean

@@ -136,6 +136,9 @@ inputs:
   develocity-ccud-plugin-version:
     type: string
 
+  develocity-project-id:
+    type: string
+
   develocity-enforce-build-cache:
     type: boolean
 

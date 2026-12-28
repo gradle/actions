@@ -292,6 +292,100 @@ class TestDevelocityInjection extends BaseInitScriptTest {
         testGradleVersion << ALL_VERSIONS
     }
 
+    def "sets project id when Develocity plugin is applied by the init script"() {
+        assumeTrue testGradleVersion.compatibleWithCurrentJvm
+
+        given:
+        printConfiguredProjectId(testGradleVersion.gradleVersion)
+
+        when:
+        def result = run(testGradleVersion, testConfig().withProjectId('injected-project'))
+
+        then:
+        if (testGradleVersion.gradleVersion < GRADLE_5) {
+            // Gradle 4.x and earlier will always inject build-scan-plugin 1.16 which doesn't support projects
+            outputMissesSettingProjectId(result)
+            outputWarnsProjectIdIgnored(result, 'injected-project')
+        } else {
+            outputSetsProjectId(result, 'injected-project')
+            outputHasConfiguredProjectId(result, 'injected-project')
+            outputMissesProjectIdIgnoredWarning(result)
+        }
+
+        and:
+        outputContainsBuildScanUrl(result)
+
+        where:
+        testGradleVersion << ALL_VERSIONS
+    }
+
+    def "warns that project id is ignored when the requested plugin does not support it"() {
+        assumeTrue testGradleVersion.compatibleWithCurrentJvm
+
+        when:
+        def result = run(testGradleVersion, testConfig('3.16.2').withProjectId('injected-project'))
+
+        then:
+        outputMissesSettingProjectId(result)
+        outputWarnsProjectIdIgnored(result, 'injected-project')
+        outputContainsBuildScanUrl(result)
+
+        where:
+        testGradleVersion << ALL_VERSIONS
+    }
+
+    def "only overrides project id of existing Develocity plugin when enforce url parameter is enabled (#enforceUrl)"() {
+        assumeTrue testGradleVersion.compatibleWithCurrentJvm
+
+        given:
+        declareDevelocityPluginApplication(testGradleVersion.gradleVersion)
+        declareProjectId(testGradleVersion.gradleVersion, 'project-from-build')
+        printConfiguredProjectId(testGradleVersion.gradleVersion)
+
+        when:
+        def config = testConfig().withServer(mockScansServer.address, enforceUrl).withProjectId('injected-project')
+        def result = run(testGradleVersion, config)
+
+        then:
+        outputHasConfiguredProjectId(result, enforceUrl ? 'injected-project' : 'project-from-build')
+        outputMissesProjectIdIgnoredWarning(result)
+        outputContainsBuildScanUrl(result)
+
+        where:
+        [testGradleVersion, enforceUrl] << [ALL_VERSIONS - [GRADLE_4_X], [true, false]].combinations()
+    }
+
+    def "warns when no plugin version is configured and Develocity plugin is not defined in project"() {
+        assumeTrue testGradleVersion.compatibleWithCurrentJvm
+
+        when:
+        def result = run(testGradleVersion, testConfig(null))
+
+        then:
+        outputWarnsNothingToInject(result)
+        outputMissesDevelocityPluginApplicationViaInitScript(result)
+
+        where:
+        testGradleVersion << ALL_VERSIONS
+    }
+
+    def "does not warn when no plugin version is configured and Develocity plugin is already defined in project"() {
+        assumeTrue testGradleVersion.compatibleWithCurrentJvm
+
+        given:
+        declareDevelocityPluginApplication(testGradleVersion.gradleVersion)
+
+        when:
+        def result = run(testGradleVersion, testConfig(null))
+
+        then:
+        outputMissesNothingToInjectWarning(result)
+        outputContainsBuildScanUrl(result)
+
+        where:
+        testGradleVersion << ALL_VERSIONS
+    }
+
     def "stops gracefully when requested CCUD plugin version is <1.7"() {
         assumeTrue testGradleVersion.compatibleWithCurrentJvm
 
@@ -500,6 +594,50 @@ class TestDevelocityInjection extends BaseInitScriptTest {
         assert 1 == result.output.count(replaceRemoteBuildCache)
     }
 
+    void printConfiguredProjectId(GradleVersion gradleVersion) {
+        def extensionOwner = gradleVersion < GRADLE_6 ? 'rootProject' : 'settings'
+        def script = gradleVersion < GRADLE_6 ? buildFile : settingsFile
+        script << """
+            gradle.projectsEvaluated {
+                def dv = ${extensionOwner}.extensions.findByName('develocity')
+                println "Configured projectId: \${dv ? dv.projectId.orNull : '<unsupported>'}"
+            }
+        """
+    }
+
+    void declareProjectId(GradleVersion gradleVersion, String projectId) {
+        def script = gradleVersion < GRADLE_6 ? buildFile : settingsFile
+        script << "\ndevelocity { projectId = '${projectId}' }\n"
+    }
+
+    void outputSetsProjectId(BuildResult result, String projectId) {
+        assert 1 == result.output.count("Setting projectId: $projectId\n")
+    }
+
+    void outputMissesSettingProjectId(BuildResult result) {
+        assert !result.output.contains("Setting projectId:")
+    }
+
+    void outputHasConfiguredProjectId(BuildResult result, String projectId) {
+        assert 1 == result.output.count("Configured projectId: $projectId\n")
+    }
+
+    void outputWarnsProjectIdIgnored(BuildResult result, String projectId) {
+        assert 1 == result.output.count("Develocity project id '$projectId' was ignored because it requires the Develocity Gradle plugin 3.17 or later")
+    }
+
+    void outputMissesProjectIdIgnoredWarning(BuildResult result) {
+        assert !result.output.contains("was ignored because it requires the Develocity Gradle plugin 3.17 or later")
+    }
+
+    void outputWarnsNothingToInject(BuildResult result) {
+        assert 1 == result.output.count("Develocity injection is enabled, but no Develocity plugin version is configured")
+    }
+
+    void outputMissesNothingToInjectWarning(BuildResult result) {
+        assert !result.output.contains("Develocity injection is enabled, but no Develocity plugin version is configured")
+    }
+
     private BuildResult run(TestGradleVersion testGradleVersion, TestConfig config, List<String> args = ["help"]) {
         return run(args, initScript, testGradleVersion.gradleVersion, config.jvmArgs, config.envVars)
     }
@@ -512,6 +650,7 @@ class TestDevelocityInjection extends BaseInitScriptTest {
         String serverUrl = mockScansServer.address.toString()
         boolean enforceUrl = false
         String ccudPluginVersion = null
+        String projectId = null
         String pluginRepositoryUrl = null
         String pluginRepositoryUsername = null
         String pluginRepositoryPassword = null
@@ -530,6 +669,11 @@ class TestDevelocityInjection extends BaseInitScriptTest {
 
         TestConfig withCCUDPlugin(String version = CCUD_PLUGIN_VERSION) {
             ccudPluginVersion = version
+            return this
+        }
+
+        TestConfig withProjectId(String projectId) {
+            this.projectId = projectId
             return this
         }
 
@@ -583,11 +727,12 @@ class TestDevelocityInjection extends BaseInitScriptTest {
                 DEVELOCITY_INJECTION_ENABLED                  : "true",
                 DEVELOCITY_INJECTION_URL                      : serverUrl,
                 DEVELOCITY_INJECTION_ALLOW_UNTRUSTED_SERVER   : "true",
-                DEVELOCITY_INJECTION_DEVELOCITY_PLUGIN_VERSION: develocityPluginVersion,
                 DEVELOCITY_INJECTION_UPLOAD_IN_BACKGROUND     : "true", // Need to upload in background since our Mock server doesn't cope with foreground upload
                 DEVELOCITY_INJECTION_CUSTOM_VALUE             : 'gradle-actions',
                 DEVELOCITY_INJECTION_DEBUG                    : "true"
             ]
+            if (develocityPluginVersion != null) envVars.put("DEVELOCITY_INJECTION_DEVELOCITY_PLUGIN_VERSION", develocityPluginVersion)
+            if (projectId != null) envVars.put("DEVELOCITY_INJECTION_PROJECT_ID", projectId)
             if (enforceUrl) envVars.put("DEVELOCITY_INJECTION_ENFORCE_URL", "true")
             if (ccudPluginVersion != null) envVars.put("DEVELOCITY_INJECTION_CCUD_PLUGIN_VERSION", ccudPluginVersion)
             if (captureFileFingerprints) envVars.put("DEVELOCITY_INJECTION_CAPTURE_FILE_FINGERPRINTS", "true")
@@ -610,12 +755,13 @@ class TestDevelocityInjection extends BaseInitScriptTest {
                 "-Ddevelocity-injection.enabled=true",
                 "-Ddevelocity-injection.url=$serverUrl",
                 "-Ddevelocity-injection.allow-untrusted-server=true",
-                "-Ddevelocity-injection.develocity-plugin.version=$develocityPluginVersion",
                 "-Ddevelocity-injection.upload-in-background=true",
                 "-Ddevelocity-injection.custom-value=gradle-actions",
                 "-Ddevelocity-injection.debug=true"
             ]
 
+            if (develocityPluginVersion != null) jvmArgs.add("-Ddevelocity-injection.develocity-plugin.version=$develocityPluginVersion")
+            if (projectId != null) jvmArgs.add("-Ddevelocity-injection.project-id=$projectId")
             if (enforceUrl) jvmArgs.add("-Ddevelocity-injection.enforce-url=true")
             if (ccudPluginVersion != null) jvmArgs.add("-Ddevelocity-injection.ccud-plugin.version=$ccudPluginVersion")
             if (captureFileFingerprints) jvmArgs.add("-Ddevelocity-injection.capture-file-fingerprints=true")
