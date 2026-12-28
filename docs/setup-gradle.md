@@ -558,6 +558,17 @@ snapshots are never reported, so testing against a pre-release build will not pr
 Note that these annotations are always emitted, independent of the `add-job-summary` setting. Setting
 `add-job-summary: 'never'` suppresses the Job Summary itself, but the warning and notice annotations remain.
 
+### Develocity injection setup
+
+When [Develocity injection](#configuring-develocity-injection) is enabled, which includes using `build-scan-publish`, the
+Job Summary shows the Develocity server, project and plugin version that the action configured. Without
+`develocity-enforce-url`, a build that applies the Develocity plugin itself uses its own server and project instead.
+
+If `develocity-url` is set but injection is not enabled, the Job Summary notes that the URL is only used for authentication.
+
+The build results table shows whether each build published a Build Scan. The injection setup is not included when the
+Job Summary is added as a Pull Request comment.
+
 ### Excluding specific Gradle builds from Job Summary
 
 The Job Summary works by installing an init-script in Gradle User Home which will record details of any Gradle execution during the workflow.

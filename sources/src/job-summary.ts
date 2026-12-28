@@ -6,12 +6,14 @@ import {CacheReport} from './cache-service'
 import {ProviderNote, renderCachingReport} from './caching-report'
 import {DependencyGraphConfig, getActionId, getGithubToken, getJobMatrix, SummaryConfig} from './configuration'
 import {Deprecation, getDeprecations, getErrors} from './deprecation-collector'
+import {InjectionSummary, renderInjectionSummary} from './develocity/injection-summary'
 import {renderSupportStatus, supportStatusSign} from './gradle-support-status'
 
 export async function generateJobSummary(
     buildResults: BuildResult[],
     cacheReport: CacheReport,
     providerNote: ProviderNote | undefined,
+    injectionSummary: InjectionSummary | undefined,
     config: SummaryConfig
 ): Promise<void> {
     core.startGroup('Generating Job Summary')
@@ -27,16 +29,24 @@ export async function generateJobSummary(
     }
 
     const summaryTable = renderSummaryTable(buildResults)
+    const injectionLine = renderInjectionSummary(injectionSummary)
     const cachingReport = renderCachingReport(cacheReport, providerNote)
     const hasFailure = anyFailed(buildResults)
 
     core.info(summaryTable)
+    if (injectionLine) {
+        core.info(injectionLine)
+    }
     core.info('============================')
     core.info(cachingReport)
 
     if (config.shouldGenerateJobSummary(hasFailure)) {
         core.summary.addRaw(heading)
         core.summary.addRaw(summaryTable)
+        if (injectionLine) {
+            // Blank lines separate the Markdown from the HTML blocks on either side
+            core.summary.addRaw(`\n${injectionLine}\n\n`)
+        }
         core.summary.addRaw(cachingReport)
         await core.summary.write()
     }

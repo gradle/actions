@@ -5,6 +5,7 @@ import * as path from 'path'
 import * as os from 'os'
 import * as jobSummary from './job-summary'
 import * as buildScan from './develocity/build-scan'
+import {loadInjectionSummary, saveInjectionSummary} from './develocity/injection-summary'
 import {setupToken} from './develocity/short-lived-token'
 
 import {loadBuildResults, markBuildResultsProcessed} from './build-results'
@@ -60,6 +61,7 @@ export async function setup(
     await wrapperValidator.validateWrappers(wrapperValidationConfig, getWorkspaceDirectory(), gradleUserHome)
 
     buildScan.setup(develocityConfig)
+    saveInjectionSummary()
 
     return true
 }
@@ -86,7 +88,13 @@ export async function complete(
         buildResults,
         cacheOptionsFrom(cacheConfig, develocityServerUrl, cacheToken)
     )
-    await jobSummary.generateJobSummary(buildResults, cacheReport, getProviderNote(cacheConfig), summaryConfig)
+    await jobSummary.generateJobSummary(
+        buildResults,
+        cacheReport,
+        getProviderNote(cacheConfig),
+        loadInjectionSummary(),
+        summaryConfig
+    )
     reportSupportStatus(buildResults.map(result => result.gradleVersion))
 
     markBuildResultsProcessed()
