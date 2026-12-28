@@ -127,6 +127,7 @@ workflow, not only your build workflow.
 
 When `develocity-url` is set together with `build-scan-publish: true`, Build Scans are published to that server instead of
 https://scans.gradle.com.
+If your server uses projects, set `develocity-project-id` to choose the project that these Build Scans are published to.
 
 ### Configuration parameters
 

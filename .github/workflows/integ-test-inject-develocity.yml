@@ -321,7 +321,7 @@ jobs:
         shell: bash
         run: "[ ${#DEVELOCITY_ACCESS_KEY} -gt 500 ] || (echo 'DEVELOCITY_ACCESS_KEY does not look like a short lived token'; exit 1)"
 
-  # Checks that the build cache inputs reach the init script. It needs no Develocity server, because
+  # Checks that the build cache and project id inputs reach the init script. It needs no Develocity server, because
   # `gradle help` does not use the build cache: the init script logs the configuration it applies.
   inject-develocity-build-cache-from-input-actions:
     strategy:
@@ -354,13 +354,14 @@ jobs:
           develocity-remote-build-cache-allow-untrusted-server: true
           develocity-local-build-cache-enabled: true
           develocity-local-build-cache-push: false
+          develocity-project-id: 'test-project'
       # This job sets `develocity-url` without granting `id-token: write`, so no OIDC token can be minted
       - name: Check no access key was set
         shell: bash
         run: |
           [ -z "${DEVELOCITY_ACCESS_KEY}" ] || (echo 'DEVELOCITY_ACCESS_KEY should not be set without id-token: write'; exit 1)
           [ -z "${GRADLE_ENTERPRISE_ACCESS_KEY}" ] || (echo 'GRADLE_ENTERPRISE_ACCESS_KEY should not be set without id-token: write'; exit 1)
-      - name: Check build cache environment variables
+      - name: Check injection environment variables
         shell: bash
         run: |
           check() {
@@ -378,6 +379,7 @@ jobs:
           check DEVELOCITY_INJECTION_REMOTE_BUILD_CACHE_ALLOW_UNTRUSTED_SERVER true
           check DEVELOCITY_INJECTION_LOCAL_BUILD_CACHE_ENABLED true
           check DEVELOCITY_INJECTION_LOCAL_BUILD_CACHE_PUSH false
+          check DEVELOCITY_INJECTION_PROJECT_ID test-project
           [ -z "$failed" ]
       - name: Run Gradle build
         id: gradle

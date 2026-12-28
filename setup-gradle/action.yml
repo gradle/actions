@@ -191,6 +191,10 @@ inputs:
     description: The version of the Common Custom User Data Gradle plugin to apply, if any.
     required: false
 
+  develocity-project-id:
+    description: The Develocity project that Build Scans are published to. Requires the Develocity Gradle plugin 3.17 or later.
+    required: false
+
   develocity-enforce-build-cache:
     description: Replace a remote build cache configured in the project's build with the Develocity Build Cache connector.
     required: false

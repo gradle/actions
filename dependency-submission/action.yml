@@ -198,6 +198,10 @@ inputs:
     description: Allow communication with an untrusted Develocity server; set to _true_ if your Develocity instance is using a self-signed certificate. Applies when obtaining a short-lived access token, and to Build Scans published with `build-scan-publish`.
     required: false
 
+  develocity-project-id:
+    description: The Develocity project that Build Scans are published to. Requires the Develocity Gradle plugin 3.17 or later.
+    required: false
+
   # Wrapper validation configuration
   validate-wrappers:
     description: |

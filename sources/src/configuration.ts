@@ -339,6 +339,10 @@ export class DevelocityConfig {
         return core.getInput('develocity-ccud-plugin-version')
     }
 
+    getDevelocityProjectId(): string {
+        return core.getInput('develocity-project-id')
+    }
+
     getDevelocityEnforceBuildCache(): boolean | undefined {
         return getOptionalBooleanInput('develocity-enforce-build-cache')
     }
