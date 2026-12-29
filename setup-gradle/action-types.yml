@@ -47,6 +47,9 @@ inputs:
     list-item:
       type: string
 
+  testkit-dependency-cache:
+    type: boolean
+
   # Job summary configuration
   add-job-summary:
     type: enum

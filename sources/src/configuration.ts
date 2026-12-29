@@ -167,6 +167,10 @@ export class CacheConfig {
         return core.getMultilineInput('gradle-home-cache-excludes')
     }
 
+    isTestKitDependencyCacheEnabled(): boolean {
+        return getBooleanInput('testkit-dependency-cache')
+    }
+
     getCacheProvider(): CacheProvider {
         const val = core.getInput('cache-provider')
         switch (val.toLowerCase().trim()) {

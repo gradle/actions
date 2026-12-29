@@ -80,6 +80,13 @@ inputs:
     description: Paths within Gradle User Home to exclude when saving and restoring Gradle build state. Not supported by the 'basic' cache provider.
     required: false
 
+  testkit-dependency-cache:
+    description: |
+      When 'true' (the default), dependencies restored to Gradle User Home are copied and shared with Gradle TestKit builds, as a read-only dependency cache.
+      Has no effect on TestKit builds that use a Gradle version earlier than 6.2.
+    required: false
+    default: true
+
   # Job summary configuration
   add-job-summary:
     description: Specifies when a Job Summary should be inluded in the action results. Valid values are 'never', 'always' (default), and 'on-failure'.
