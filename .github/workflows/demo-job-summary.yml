@@ -257,6 +257,31 @@ jobs:
       working-directory: workflow-samples/kotlin-dsl
       run: ./gradlew assemble
 
+  develocity-injection:
+    needs: build-distribution
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout sources
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    - name: Initialize integ-test
+      uses: ./.github/actions/init-integ-test
+
+    - name: Setup Gradle
+      uses: ./setup-gradle
+      with:
+        gradle-version: current
+        develocity-injection-enabled: true
+        develocity-url: https://solutions.develocity.cloud
+        develocity-enforce-url: true
+        develocity-plugin-version: '4.6.2'
+        develocity-project-id: demo-project
+    - name: Build without publishing a Build Scan®
+      working-directory: workflow-samples/no-ge
+      run: gradle help --no-scan
+
   develocity-access-key-set:
     needs: build-distribution
     permissions:
