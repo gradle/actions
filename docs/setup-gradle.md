@@ -505,6 +505,7 @@ You can enable debug logging either by:
 When debug logging is enabled, this action will cause all builds to run with the `--info` and `--stacktrace` options.
 This is done by inserting the relevant [Gradle properties](https://docs.gradle.org/current/userguide/build_environment.html#sec:gradle_configuration_properties)
 at the top of the `${GRADLE_USER_HOME}/gradle.properties` file.
+The post-action step removes those properties afterwards, so a persistent Gradle User Home is left as it was before the debug job.
 
 If the additional Gradle logging produced is problematic, you may opt out of this behavior by setting these properties manually in your project `gradle.properties` file:
 

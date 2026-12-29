@@ -18,7 +18,7 @@ import {
     getWorkspaceDirectory
 } from './configuration'
 import * as wrapperValidator from './verification/wrapper-validator'
-import {initializeGradleUserHome} from './gradle-user-home'
+import {initializeGradleUserHome, restoreDebugGradleProperties} from './gradle-user-home'
 import {reportSupportStatus} from './gradle-support-status'
 
 const GRADLE_SETUP_VAR = 'GRADLE_BUILD_ACTION_SETUP_COMPLETED'
@@ -74,6 +74,9 @@ export async function complete(
         return false
     }
     core.info('In post-action step')
+
+    // Remove debug logging properties before the Gradle User Home is cached or left on the runner.
+    restoreDebugGradleProperties()
 
     const buildResults = loadBuildResults()
 

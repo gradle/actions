@@ -64,6 +64,14 @@ function registerToolchains(userHome: string): void {
     }
 }
 
+const DEBUG_LOGGING_PROPERTIES = `org.gradle.logging.level=info\norg.gradle.logging.stacktrace=all\n`
+const DEBUG_LOGGING_STATE = 'GRADLE_DEBUG_PROPERTIES'
+
+interface DebugLoggingState {
+    propertiesFile: string
+    existedBefore: boolean
+}
+
 /**
  * When the GitHub environment ACTIONS_RUNNER_DEBUG is true, run Gradle with --info and --stacktrace.
  * see https://docs.github.com/en/actions/monitoring-and-troubleshooting-workflows/enabling-debug-logging
@@ -71,15 +79,80 @@ function registerToolchains(userHome: string): void {
  * @VisibleForTesting
  */
 export function configureInfoLogLevel(gradleUserHome: string): void {
-    const infoProperties = `org.gradle.logging.level=info\norg.gradle.logging.stacktrace=all\n`
     const propertiesFile = path.resolve(gradleUserHome, 'gradle.properties')
-    if (fs.existsSync(propertiesFile)) {
-        core.info(`Merged --info and --stacktrace into existing ${propertiesFile} file`)
+    const existedBefore = fs.existsSync(propertiesFile)
+    if (existedBefore) {
         const existingProperties = fs.readFileSync(propertiesFile, 'utf-8')
-        fs.writeFileSync(propertiesFile, `${infoProperties}\n${existingProperties}`)
+        // A repeated setup call must not prepend the debug properties again.
+        if (existingProperties.startsWith(DEBUG_LOGGING_PROPERTIES)) {
+            return
+        }
+        core.info(`Merged --info and --stacktrace into existing ${propertiesFile} file`)
+        fs.writeFileSync(propertiesFile, `${DEBUG_LOGGING_PROPERTIES}\n${existingProperties}`)
     } else {
         core.info(`Created a new ${propertiesFile} with --info and --stacktrace`)
-        fs.writeFileSync(propertiesFile, infoProperties)
+        fs.writeFileSync(propertiesFile, DEBUG_LOGGING_PROPERTIES)
+    }
+
+    // The post action is a separate process, so record only the path and whether the file already existed.
+    core.saveState(DEBUG_LOGGING_STATE, JSON.stringify({propertiesFile, existedBefore}))
+}
+
+/**
+ * Remove the debug logging properties written by configureInfoLogLevel.
+ * Later edits to gradle.properties are kept, and a cleanup failure is reported as a warning.
+ *
+ * @VisibleForTesting
+ */
+export function restoreDebugGradleProperties(): void {
+    const savedState = core.getState(DEBUG_LOGGING_STATE)
+    if (!savedState) {
+        return
+    }
+
+    try {
+        const state = JSON.parse(savedState) as DebugLoggingState
+        if (!state || typeof state.propertiesFile !== 'string' || typeof state.existedBefore !== 'boolean') {
+            core.warning('Cannot restore Gradle debug properties: invalid saved state.')
+            return
+        }
+
+        const propertiesFile = state.propertiesFile
+        let stat: fs.Stats
+        try {
+            stat = fs.lstatSync(propertiesFile)
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+                return
+            }
+            throw error
+        }
+
+        if (!stat.isFile()) {
+            core.warning(`Skipping Gradle debug cleanup of non-regular file: ${propertiesFile}`)
+            return
+        }
+
+        const injectedPrefix = state.existedBefore ? `${DEBUG_LOGGING_PROPERTIES}\n` : DEBUG_LOGGING_PROPERTIES
+        const currentProperties = fs.readFileSync(propertiesFile, 'utf-8')
+        if (!currentProperties.startsWith(injectedPrefix)) {
+            // A later step or a cache restore replaced the file. Leave that content in place.
+            core.info(
+                `Skipping Gradle debug cleanup because ${propertiesFile} no longer starts with the debug properties`
+            )
+            return
+        }
+
+        const remainingProperties = currentProperties.slice(injectedPrefix.length)
+        if (!state.existedBefore && remainingProperties === '') {
+            fs.unlinkSync(propertiesFile)
+            core.info(`Removed debug ${propertiesFile} created by setup-gradle`)
+        } else {
+            fs.writeFileSync(propertiesFile, remainingProperties)
+            core.info(`Removed debug logging properties from ${propertiesFile}`)
+        }
+    } catch (error) {
+        core.warning(`Failed to restore Gradle debug properties: ${error}`)
     }
 }
 
