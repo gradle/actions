@@ -7,11 +7,14 @@ import type {PullRequestEvent} from '@octokit/webhooks-types'
 
 import * as path from 'path'
 import fs from 'fs'
+import {setTimeout as delay} from 'node:timers/promises'
 
 import {JobFailure} from './errors'
 import {DependencyGraphConfig, DependencyGraphOption, getGithubToken, getWorkspaceDirectory} from './configuration'
 
 const DEPENDENCY_GRAPH_PREFIX = 'dependency-graph_'
+const SNAPSHOT_RETRY_DELAYS_MS = [500, 1000]
+const RETRYABLE_SNAPSHOT_STATUSES = new Set<unknown>([500, 502, 503, 504])
 
 export async function setup(config: DependencyGraphConfig): Promise<void> {
     const option = config.getDependencyGraphOption()
@@ -214,15 +217,38 @@ Note that this permission is never available for a 'pull_request' trigger from a
     return mainWarning
 }
 
-async function submitDependencyGraphFile(jsonFile: string): Promise<void> {
+export async function submitDependencyGraphFile(jsonFile: string): Promise<void> {
     const octokit = getOctokit()
     const jsonContent = fs.readFileSync(jsonFile, 'utf8')
 
     const snapshot = toSnapshotRequest(JSON.parse(jsonContent), github.context.repo.owner, github.context.repo.repo)
-    const response = await octokit.request('POST /repos/{owner}/{repo}/dependency-graph/snapshots', snapshot)
+    const response = await retrySnapshotSubmission(async () =>
+        octokit.request('POST /repos/{owner}/{repo}/dependency-graph/snapshots', snapshot)
+    )
 
     const relativeJsonFile = getRelativePathFromWorkspace(jsonFile)
     core.notice(`Submitted ${relativeJsonFile}: ${response.data.message}`)
+}
+
+async function retrySnapshotSubmission<T>(submit: () => Promise<T>): Promise<T> {
+    for (let attempt = 0; ; attempt++) {
+        try {
+            return await submit()
+        } catch (error) {
+            const waitMs = SNAPSHOT_RETRY_DELAYS_MS[attempt]
+            if (
+                waitMs === undefined ||
+                !(error instanceof Error) ||
+                !('status' in error) ||
+                !RETRYABLE_SNAPSHOT_STATUSES.has(error.status)
+            ) {
+                throw error
+            }
+
+            core.info(`Dependency snapshot submission returned HTTP ${String(error.status)}; retrying in ${waitMs} ms.`)
+            await delay(waitMs)
+        }
+    }
 }
 
 // Only the snapshot fields are copied into the request: the file may come from an untrusted artifact,
