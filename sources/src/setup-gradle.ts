@@ -12,6 +12,7 @@ import {loadBuildResults, markBuildResultsProcessed} from './build-results'
 import {getCacheService, getProviderNote} from './cache-service-loader'
 import {CacheOptions} from './cache-service'
 import {
+    CACHE_PROVIDER_STATE,
     DevelocityConfig,
     CacheConfig,
     SummaryConfig,
@@ -55,6 +56,8 @@ export async function setup(
     const cacheToken = await setupToken(develocityConfig)
     core.saveState(DEVELOCITY_CACHE_TOKEN, cacheToken ?? '')
 
+    // Save the resolved cache provider, so that the post-action step saves with the provider used to restore.
+    core.saveState(CACHE_PROVIDER_STATE, cacheConfig.getCacheProvider())
     const cacheService = await getCacheService(cacheConfig)
     await cacheService.restore(gradleUserHome, cacheOptionsFrom(cacheConfig, develocityServerUrl, cacheToken))
 

@@ -2,6 +2,7 @@ import * as core from '@actions/core'
 import * as github from '@actions/github'
 import * as cache from '@actions/cache'
 import * as deprecator from './deprecation-collector'
+import {isEnhancedCachingEntitled} from './caching-entitlement'
 
 import * as path from 'path'
 
@@ -9,6 +10,9 @@ const ACTION_ID_VAR = 'GRADLE_ACTION_ID'
 const SUMMARY_ENV_VAR = 'GITHUB_STEP_SUMMARY'
 
 export const ACTION_METADATA_DIR = '.setup-gradle'
+
+/** State that carries the cache provider resolved by the main step to the post-action step. */
+export const CACHE_PROVIDER_STATE = 'CACHE_PROVIDER'
 
 export class DependencyGraphConfig {
     getDependencyGraphOption(): DependencyGraphOption {
@@ -108,6 +112,8 @@ export enum DependencyGraphOption {
 }
 
 export class CacheConfig {
+    private cacheProvider?: CacheProvider
+
     isCacheDisabled(): boolean {
         if (!cache.isFeatureAvailable()) {
             return true
@@ -167,16 +173,46 @@ export class CacheConfig {
         return core.getMultilineInput('gradle-home-cache-excludes')
     }
 
+    /**
+     * The cache provider to use for this job. This is the only place that should read the `cache-provider` input.
+     *
+     * The post-action step uses the provider that the main step resolved, so that state is never restored with
+     * one provider and saved with another. It only resolves the provider itself if the main step failed before
+     * doing so. The result is remembered, so that any fallback to Basic Caching is only reported once.
+     */
     getCacheProvider(): CacheProvider {
+        this.cacheProvider ??= this.getSavedCacheProvider() ?? this.resolveCacheProvider()
+        return this.cacheProvider
+    }
+
+    private getSavedCacheProvider(): CacheProvider | undefined {
+        const saved = core.getState(CACHE_PROVIDER_STATE)
+        return Object.values(CacheProvider).find(provider => provider === saved)
+    }
+
+    private resolveCacheProvider(): CacheProvider {
         const val = core.getInput('cache-provider')
         switch (val.toLowerCase().trim()) {
             case 'basic':
                 return CacheProvider.Basic
-            case 'enhanced':
-            case '':
-                return CacheProvider.Enhanced
             case 'external':
                 return CacheProvider.External
+            case 'enhanced':
+                if (isEnhancedCachingEntitled()) {
+                    return CacheProvider.Enhanced
+                }
+                if (!this.isCacheDisabled()) {
+                    core.warning('Enhanced Caching is not available for this job: using Basic Caching instead.')
+                }
+                return CacheProvider.Basic
+            case '':
+                if (isEnhancedCachingEntitled()) {
+                    return CacheProvider.Enhanced
+                }
+                if (!this.isCacheDisabled()) {
+                    core.info('Enhanced Caching is not available for this job: using Basic Caching.')
+                }
+                return CacheProvider.Basic
         }
         throw TypeError(
             `The value '${val}' is not valid for 'cache-provider'. Valid values are: [basic, enhanced, external].`

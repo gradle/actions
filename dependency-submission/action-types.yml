@@ -25,6 +25,7 @@ inputs:
     allowed-values:
       - basic
       - enhanced
+      - external
 
   cache-disabled:
     type: boolean
