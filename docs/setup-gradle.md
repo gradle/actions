@@ -479,7 +479,13 @@ The hash is derived from the following file patterns:
 - `gradle/*.versions.toml`
 - `**/versions.properties`
 
-Unlike the Enhanced Caching provider, Basic Caching does not use restore keys. If no exact cache key match is found, the cache starts empty. This means that when you update a dependency or change a build file, the next build will re-download all dependencies and write a fresh cache entry.
+Unlike the Enhanced Caching provider, Basic Caching does not use restore keys. If no exact cache key match is found, the cache starts empty. The next build downloads the dependencies it needs and can save a fresh cache entry if saving is enabled.
+
+### GitHub Actions cache mode
+
+With `cache-provider: basic`, the GitHub Actions cache toolkit respects the effective [workflow or job `cache-mode`](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#controlling-cache-access-with-cache-mode).
+It skips restores in `none` and `write-only` modes and skips saves in `none` and `read` modes.
+The action's `cache-read-only` input can also prevent saves. The workflow's `cache-mode: write-only` is separate from the `cache-write-only` action input, which Basic Caching does not support.
 
 ### Limitations
 
